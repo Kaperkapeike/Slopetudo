@@ -1,0 +1,362 @@
+{
+  "/api/v2/robot/capabilities/MapSegmentTypeCapability": {
+    "put": {
+      "tags": [
+        "MapSegmentTypeCapability"
+      ],
+      "summary": "Edit room type, cleaning profile, or cleaning order",
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "required": [
+                    "action",
+                    "segment_id",
+                    "type"
+                  ],
+                  "properties": {
+                    "action": {
+                      "type": "string",
+                      "enum": [
+                        "set_segment_type"
+                      ]
+                    },
+                    "segment_id": {
+                      "type": "string"
+                    },
+                    "type": {
+                      "type": "integer"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "action",
+                    "segment_id",
+                    "revision",
+                    "profile"
+                  ],
+                  "properties": {
+                    "action": {
+                      "type": "string",
+                      "enum": [
+                        "set_cleaning_profile"
+                      ]
+                    },
+                    "segment_id": {
+                      "type": "string"
+                    },
+                    "revision": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    "profile": {
+                      "type": "object",
+                      "required": [
+                        "suction",
+                        "wetness",
+                        "repetitions",
+                        "mode"
+                      ],
+                      "properties": {
+                        "suction": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 3
+                        },
+                        "wetness": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 32
+                        },
+                        "repetitions": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 3
+                        },
+                        "mode": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 2
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "action",
+                    "segment_id",
+                    "revision",
+                    "position"
+                  ],
+                  "properties": {
+                    "action": {
+                      "type": "string",
+                      "enum": [
+                        "set_cleaning_order"
+                      ]
+                    },
+                    "segment_id": {
+                      "type": "string"
+                    },
+                    "revision": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    "position": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "action",
+                    "enabled"
+                  ],
+                  "properties": {
+                    "action": {
+                      "type": "string",
+                      "enum": [
+                        "set_cleaning_profiles_enabled"
+                      ]
+                    },
+                    "enabled": {
+                      "type": "boolean"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "action",
+                    "revision"
+                  ],
+                  "properties": {
+                    "action": {
+                      "type": "string",
+                      "enum": [
+                        "publish_room_settings"
+                      ]
+                    },
+                    "revision": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    "profiles": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "object",
+                        "required": [
+                          "suction",
+                          "wetness",
+                          "repetitions",
+                          "mode"
+                        ],
+                        "properties": {
+                          "suction": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 3
+                          },
+                          "wetness": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 32
+                          },
+                          "repetitions": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 3
+                          },
+                          "mode": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 2
+                          }
+                        }
+                      }
+                    },
+                    "order": {
+                      "type": "array",
+                      "uniqueItems": true,
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "types": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "integer"
+                      }
+                    },
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "names": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string",
+                        "maxLength": 64
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "$ref": "#/components/responses/200"
+        },
+        "400": {
+          "$ref": "#/components/responses/400"
+        }
+      }
+    }
+  },
+  "/api/v2/robot/capabilities/MapSegmentTypeCapability/properties": {
+    "get": {
+      "tags": [
+        "MapSegmentTypeCapability"
+      ],
+      "summary": "Get various capability-related properties",
+      "responses": {
+        "200": {
+          "description": "Ok",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "/api/v2/robot/capabilities/MapSegmentTypeCapability/profile/{segmentId}": {
+    "get": {
+      "tags": [
+        "MapSegmentTypeCapability"
+      ],
+      "summary": "Read the saved cleaning profile and position of a room",
+      "parameters": [
+        {
+          "name": "segmentId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Room profile or null when the current map has no complete profile table",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "nullable": true,
+                "properties": {
+                  "revision": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "pending": {
+                    "type": "boolean"
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "position": {
+                    "type": "integer"
+                  },
+                  "customOrder": {
+                    "type": "boolean"
+                  },
+                  "profile": {
+                    "type": "object",
+                    "required": [
+                      "suction",
+                      "wetness",
+                      "repetitions",
+                      "mode"
+                    ],
+                    "properties": {
+                      "suction": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 3
+                      },
+                      "wetness": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 32
+                      },
+                      "repetitions": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 3
+                      },
+                      "mode": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 2
+                      }
+                    }
+                  },
+                  "order": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "unconfirmed": {
+                    "type": "boolean"
+                  },
+                  "names": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string",
+                      "maxLength": 64
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "403": {
+          "description": "Room settings are disabled"
+        }
+      }
+    }
+  },
+  "/api/v2/robot/capabilities/MapSegmentTypeCapability/profile": {
+    "get": {
+      "tags": [
+        "MapSegmentTypeCapability"
+      ],
+      "summary": "Read information shared by the room settings overview",
+      "responses": {
+        "200": {
+          "$ref": "#/paths/~1api~1v2~1robot~1capabilities~1MapSegmentTypeCapability~1profile~1%7BsegmentId%7D/get/responses/200"
+        },
+        "403": {
+          "$ref": "#/paths/~1api~1v2~1robot~1capabilities~1MapSegmentTypeCapability~1profile~1%7BsegmentId%7D/get/responses/403"
+        }
+      }
+    }
+  }
+}

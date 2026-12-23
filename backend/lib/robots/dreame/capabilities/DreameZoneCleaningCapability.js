@@ -1,5 +1,9 @@
+const CallbackAttributeSubscriber = require("../../../entities/CallbackAttributeSubscriber");
+const crypto = require("crypto");
 const DreameMapParser = require("../DreameMapParser");
 const entities = require("../../../entities");
+const PolygonMapEntity = require("../../../entities/map/entities/PolygonMapEntity");
+const RobotFirmwareError = require("../../../core/RobotFirmwareError");
 const ZoneCleaningCapability = require("../../../core/capabilities/ZoneCleaningCapability");
 
 /**
@@ -25,6 +29,7 @@ class DreameZoneCleaningCapability extends ZoneCleaningCapability {
      * @param {number} options.zoneCleaningModeId
      * 
      * @param {number} [options.maxZoneCount]
+     * @param {boolean} [options.addToActiveCleaning]
      */
     constructor(options) {
         super(options);
@@ -34,6 +39,21 @@ class DreameZoneCleaningCapability extends ZoneCleaningCapability {
 
         this.zoneCleaningModeId = options.zoneCleaningModeId;
         this.maxZoneCount = options.maxZoneCount ?? 1;
+        this.addToActiveCleaning = options.addToActiveCleaning ?? false;
+        /** @type {Array<number>|null} */
+        this.addedZonePoints = null;
+        if (this.addToActiveCleaning) {
+            this.robot.state.subscribe(new CallbackAttributeSubscriber((eventType, attribute) => {
+                // A pause or a resumable dock visit can be part of the same cleaning.
+                if (attribute instanceof entities.state.attributes.StatusStateAttribute &&
+                    ["idle", "docked", "returning", "error"].includes(attribute.value) &&
+                    attribute.flag !== "resumable" && this.addedZonePoints) {
+                    this.addedZonePoints = null;
+                    this.updateAddedZoneOnMap(this.robot.state.map);
+                    this.robot.emitMapUpdated();
+                }
+            }), {attributeClass: entities.state.attributes.StatusStateAttribute.name});
+        }
     }
 
     async start(options) {
@@ -85,10 +105,64 @@ class DreameZoneCleaningCapability extends ZoneCleaningCapability {
     }
 
     /**
+     * @param {Array<import("../../../entities/core/ValetudoZone")>} zones
+     * @returns {Promise<void>}
+     */
+    async addZones(zones) {
+        if (!this.addToActiveCleaning || zones.length !== 1) {
+            throw new Error("Exactly one additional zone is supported on this robot");
+        }
+        const status = this.robot.state.getFirstMatchingAttribute({
+            attributeClass: entities.state.attributes.StatusStateAttribute.name
+        });
+        if (status?.value !== entities.state.attributes.StatusStateAttribute.VALUE.CLEANING) {
+            throw new Error("The robot is not cleaning");
+        }
+        const a = DreameMapParser.CONVERT_TO_DREAME_COORDINATES(zones[0].points.pA.x, zones[0].points.pA.y);
+        const c = DreameMapParser.CONVERT_TO_DREAME_COORDINATES(zones[0].points.pC.x, zones[0].points.pC.y);
+        const res = await this.robot.sendCommand("action", {
+            did: this.robot.deviceId,
+            siid: 6,
+            aiid: 2,
+            in: [{piid: 4, value: JSON.stringify({addclean: [[a.x, a.y, c.x, c.y]]})}]
+        }, {timeout: 5000});
+        if (res?.code !== 0 || res.siid !== 6 || res.aiid !== 2 ||
+            !Array.isArray(res.out) || res.out.length !== 1 || res.out[0].piid !== 6 || res.out[0].value !== 0) {
+            throw new RobotFirmwareError("Adding the zone failed or returned an invalid response");
+        }
+        const p = zones[0].points;
+        this.addedZonePoints = [p.pA.x, p.pA.y, p.pB.x, p.pB.y, p.pC.x, p.pC.y, p.pD.x, p.pD.y];
+        this.updateAddedZoneOnMap(this.robot.state.map);
+        this.robot.emitMapUpdated();
+    }
+
+    /**
+     * @param {import("../../../entities/map/ValetudoMap")} map
+     * @returns {void}
+     */
+    updateAddedZoneOnMap(map) {
+        if (!map) {
+            return;
+        }
+        map.entities = map.entities.filter(entity => {
+            return entity.metaData?.simulatedAddedZone !== true;
+        });
+        if (this.addedZonePoints) {
+            map.addEntity(new PolygonMapEntity({
+                type: PolygonMapEntity.TYPE.ACTIVE_ZONE,
+                points: this.addedZonePoints,
+                metaData: {simulatedAddedZone: true}
+            }));
+        }
+        map.metaData.nonce = crypto.randomUUID();
+    }
+
+    /**
      * @returns {import("../../../core/capabilities/ZoneCleaningCapability").ZoneCleaningCapabilityProperties}
      */
     getProperties() {
         return {
+            addToActiveCleaning: this.addToActiveCleaning,
             zoneCount: {
                 min: 1,
                 max: this.maxZoneCount

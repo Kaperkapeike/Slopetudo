@@ -234,7 +234,7 @@ const materialToPixelPatternHandler: {[key in RawMapLayerMaterial]: PixelPattern
     [RawMapLayerMaterial.CarpetHigh]: carpetHighPilePixelPatternHandler,
 };
 
-export function PROCESS_LAYERS(layers: Array<RawMapLayer>, pixelSize: number, paletteMode: PaletteMode, selectedSegmentIds: string[]) {
+export function PROCESS_LAYERS(layers: Array<RawMapLayer>, pixelSize: number, paletteMode: PaletteMode, selectedSegmentIds: string[], hiddenSegmentIds: string[] = []) {
     const dimensions = CALCULATE_REQUIRED_DIMENSIONS(layers);
     const width = dimensions.x.sum;
     const height = dimensions.y.sum;
@@ -263,6 +263,21 @@ export function PROCESS_LAYERS(layers: Array<RawMapLayer>, pixelSize: number, pa
     [...layers].sort((a,b) => {
         return (TYPE_SORT_MAPPING[a.type] ?? 0) - (TYPE_SORT_MAPPING[b.type] ?? 0);
     }).forEach(layer => {
+        /*
+         * hidden rooms are NOT rendered at all (variant B,
+         * "ganz ausblenden") and are excluded from the segment lookup,
+         * so they cannot be selected on the map. They remain reachable
+         * for re-showing via the hidden list in the segments editor.
+         * Map dimensions are intentionally still computed from ALL layers
+         * so the view does not jump when rooms are hidden.
+         */
+        if (
+            layer.type === "segment" &&
+            hiddenSegmentIds.includes(layer.metaData.segmentId ?? "")
+        ) {
+            return;
+        }
+
         let color: RGBColor = {r: 128, g: 128, b: 128};
         let accentColor: RGBColor = {r: 64, g: 192, b: 128};
 
@@ -286,9 +301,10 @@ export function PROCESS_LAYERS(layers: Array<RawMapLayer>, pixelSize: number, pa
                 }
                 break;
             case "segment": {
-                const colorId = colorFinder.getColor((layer.metaData.segmentId ?? ""));
+                const segmentId = layer.metaData.segmentId ?? "";
+                const colorId = colorFinder.getColor(segmentId);
 
-                if (hasSelectedSegments || selectedSegmentIds.includes(layer.metaData.segmentId ?? "")) {
+                if (hasSelectedSegments || selectedSegmentIds.includes(segmentId)) {
                     color = colors.segments[colorId];
                     accentColor = accentColors.segments[colorId];
                 } else {

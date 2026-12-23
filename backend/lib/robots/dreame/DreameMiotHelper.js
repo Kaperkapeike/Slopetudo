@@ -10,6 +10,7 @@ class DreameMiotHelper {
     constructor(options) {
         this.robot = options.robot;
         this.postWriteDelay = options.postWriteDelay ?? null;
+        this.aiSettingsUpdate = Promise.resolve();
     }
 
     /**
@@ -98,7 +99,33 @@ class DreameMiotHelper {
     }
 
     /**
+     * Serialize read-modify-write updates to the shared camera settings.
      *
+     * @param {number} siid
+     * @param {number} piid
+     * @param {(value: number) => number} update
+     * @returns {Promise<void>}
+     */
+    updateAICameraSettings(siid, piid, update) {
+        const pending = this.aiSettingsUpdate.then(async () => {
+            const current = await this.readProperty(siid, piid);
+
+            if (!Number.isInteger(current) || current < 0 || current > 0xFFFFFFFF) {
+                throw new RobotFirmwareError("Invalid AI camera settings value");
+            }
+
+            const value = update(current);
+
+            if (value !== current) {
+                await this.writeProperty(siid, piid, value);
+            }
+        });
+
+        this.aiSettingsUpdate = pending.catch(() => {});
+        return pending;
+    }
+
+    /**
      * @param {number} siid
      * @param {number} aiid
      * @param {Array<*>} [additionalParameters]

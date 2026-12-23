@@ -107,16 +107,17 @@ class DreameUtils {
 
     /**
      * @param {AI_SETTINGS} input
+     * @param {number} [previousValue]
      * @return {number}
      */
-    static SERIALIZE_AI_SETTINGS(input) {
-        let serializedValue = 0;
+    static SERIALIZE_AI_SETTINGS(input, previousValue = 0) {
+        let serializedValue = previousValue & ~0b00010110;
 
         serializedValue |= input.obstacleDetection ? 0b00000010 : 0;
         serializedValue |= input.obstacleImages ? 0b00000100 : 0;
         serializedValue |= input.petObstacleDetection ? 0b00010000 : 0;
 
-        return serializedValue;
+        return serializedValue >>> 0;
     }
 }
 

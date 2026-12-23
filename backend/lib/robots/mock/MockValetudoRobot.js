@@ -1,7 +1,9 @@
 const capabilities = require("./capabilities");
+const CleaningTemplatesCapability = require("../../core/capabilities/CleaningTemplatesCapability");
 const DustBinFullValetudoEvent = require("../../valetudo_events/events/DustBinFullValetudoEvent");
 const entities = require("../../entities");
 const ErrorStateValetudoEvent = require("../../valetudo_events/events/ErrorStateValetudoEvent");
+const MapAnnotationsCapability = require("../../core/capabilities/MapAnnotationsCapability");
 const MopAttachmentReminderValetudoEvent = require("../../valetudo_events/events/MopAttachmentReminderValetudoEvent");
 const PendingMapChangeValetudoEvent = require("../../valetudo_events/events/PendingMapChangeValetudoEvent");
 const Tools = require("../../utils/Tools");
@@ -18,7 +20,6 @@ class MockValetudoRobot extends ValetudoRobot {
      */
     constructor(options) {
         super(options);
-        this.buildMap();
 
         this.registerCapability(new capabilities.MockBasicControlCapability({robot: this}));
         this.registerCapability(new capabilities.MockCarpetModeControlCapability({robot: this}));
@@ -38,6 +39,9 @@ class MockValetudoRobot extends ValetudoRobot {
         this.registerCapability(new capabilities.MockPersistentMapControlCapability({robot: this}));
         this.registerCapability(new capabilities.MockPendingMapChangeHandlingCapability({robot: this}));
         this.registerCapability(new capabilities.MockMapSegmentationCapability({robot: this}));
+        this.registerCapability(new capabilities.MockMapAnnotationsCapability({robot: this}));
+        this.registerCapability(new capabilities.MockMapSegmentEditCapability({robot: this}));
+        this.registerCapability(new capabilities.MockMapSegmentRenameCapability({robot: this}));
         this.registerCapability(new capabilities.MockZoneCleaningCapability({robot: this}));
         this.registerCapability(new capabilities.MockAutoEmptyDockManualTriggerCapability({robot: this}));
         this.registerCapability(new capabilities.MockAutoEmptyDockAutoEmptyIntervalControlCapability({robot: this}));
@@ -52,6 +56,11 @@ class MockValetudoRobot extends ValetudoRobot {
         this.registerCapability(new capabilities.MockCarpetSensorModeControlCapability({robot: this}));
         this.registerCapability(new capabilities.MockMopDockCleanManualTriggerCapability({robot: this}));
         this.registerCapability(new capabilities.MockMopDockDryManualTriggerCapability({robot: this}));
+        this.registerCapability(new capabilities.MockMapStructureEditCapability({robot: this}));
+        this.registerCapability(new capabilities.MockMapPixelEditCapability({robot: this}));
+
+        // Cleaning templates — works through the other mock capabilities
+        this.registerCapability(new CleaningTemplatesCapability({robot: this}));
 
         // Raise events to make them visible in the UI
         options.valetudoEventStore.raise(new DustBinFullValetudoEvent({}));
@@ -64,6 +73,37 @@ class MockValetudoRobot extends ValetudoRobot {
         this.state.upsertFirstMatchingAttribute(new entities.state.attributes.DockStatusStateAttribute({
             value: entities.state.attributes.DockStatusStateAttribute.VALUE.IDLE
         }));
+
+        this.buildMap();
+
+    }
+
+    /**
+     *
+     * @public
+     */
+    buildMap() {
+        this.mockMap = {
+            size: 5000,
+            pixelSize: 5,
+            range: {
+                min: 200,
+                max: 800
+            }
+        };
+        this.state.map = new ValetudoMap({
+            metaData: {
+                pendingMapChange: true,
+            },
+            size: {
+                x: this.mockMap.size,
+                y: this.mockMap.size
+            },
+            pixelSize: this.mockMap.pixelSize,
+            layers: [this.buildFloor(), this.buildWall()],
+            entities: [this.buildCharger(), this.buildRobot()]
+        });
+        this.emitMapUpdated();
     }
 
     getManufacturer() {
@@ -132,33 +172,6 @@ class MockValetudoRobot extends ValetudoRobot {
     }
 
     /**
-     * @public
-     */
-    buildMap() {
-        this.mockMap = {
-            size: 5000,
-            pixelSize: 5,
-            range: {
-                min: 200,
-                max: 800
-            }
-        };
-        this.state.map = new ValetudoMap({
-            metaData: {
-                pendingMapChange: true,
-            },
-            size: {
-                x: this.mockMap.size,
-                y: this.mockMap.size
-            },
-            pixelSize: this.mockMap.pixelSize,
-            layers: [this.buildFloor(), this.buildWall()],
-            entities: [this.buildCharger(), this.buildRobot()]
-        });
-        this.emitMapUpdated();
-    }
-
-    /**
      * @private
      */
     buildFloor() {
@@ -213,6 +226,26 @@ class MockValetudoRobot extends ValetudoRobot {
                 angle: 180
             }
         });
+    }
+
+    /**
+     * Annotations stored by the MockMapAnnotationsCapability are rendered as
+     * map entities so that the annotation round trip is visible on the map.
+     *
+     * @private
+     */
+    buildAnnotationEntities() {
+        const annotationCapability = this.capabilities[MapAnnotationsCapability.TYPE];
+
+        if (annotationCapability !== undefined && typeof annotationCapability.getMapEntities === "function") {
+            return annotationCapability.getMapEntities();
+        }
+
+        return [];
+    }
+    pollMap() {
+        // Re-emit the current map to simulate a map update after editing
+        this.emitMapUpdated();
     }
 }
 

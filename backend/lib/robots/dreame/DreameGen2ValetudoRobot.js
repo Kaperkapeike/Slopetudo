@@ -449,6 +449,10 @@ class DreameGen2ValetudoRobot extends DreameValetudoRobot {
     }
 
 
+    get shouldDisableCleanGenius() {
+        return true;
+    }
+
     parseAndUpdateState(data) {
         if (!Array.isArray(data)) {
             Logger.error("Received non-array state", data);
@@ -583,7 +587,7 @@ class DreameGen2ValetudoRobot extends DreameValetudoRobot {
                         case DreameGen2ValetudoRobot.MIOT_SERVICES.VACUUM_2.PROPERTIES.MISC_TUNABLES.PIID: {
                             const deserializedTunables = DreameUtils.DESERIALIZE_MISC_TUNABLES(elem.value);
 
-                            if (deserializedTunables.SmartHost > 0) {
+                            if (this.shouldDisableCleanGenius && deserializedTunables.SmartHost > 0) {
                                 Logger.info("Disabling CleanGenius");
                                 // CleanGenius breaks most controls in Valetudo without any user feedback
                                 // Thus, we just automatically disable it instead of making every functionality aware of it

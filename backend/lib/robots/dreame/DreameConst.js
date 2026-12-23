@@ -77,21 +77,53 @@ const AI_CLASSIFIER_IDS = Object.freeze({
 
     "170": "Remote control",
     "171": "Flower pot", // Flowpot?
-    "173": "Stain need filter", // ???
+    "173": "Stain need filter", // Shown as a retyped variant of 139 (firmware 4.3.9_1782); meaning and consumers unconfirmed.
     "174": "Hand gesture unknown",
     "175": "Hand gesture stop",
     // Various body key points I'm not going to document here because they'll certainly only be used within the robots
     // firmware for some kind of gesture control
 
     "201": "Bar Stool", // Might also be any kind of furniture that can act as a prison for the robot that can be entered but not left
-    "202": "Solid liquid", // ???
+    "202": "Solid liquid", // String "solid_liquid" exists in the firmware (4.3.9_1782) near "stain"/"particles_area"/"stubborn_stain"; exact meaning unconfirmed. Retyped to 215 internally.
     "203": "Human body",
     "204": "Human leg",
     "205": "Particles area",
     "206": "Stubborn stain",
     "207": "Pet house",
     "208": "Yoga mat",
+
+    // Internal reclean variants, retyped in-place by the firmware (4.3.9_1782)
+    // when the marker ID is contained in ai_marker_ids.
+    // No external write path confirmed for these IDs.
+    "214": "Stain (reclassified)", // from 139
+    "215": "Solid liquid (reclassified)", // from 202
+    "216": "Stubborn stain (reclassified)", // from 206
+    "217": "Particles area (reclassified)" // from 205
 });
+
+/**
+ * The nine stain/particle marker types supported here.
+ *
+ * origin:
+ *   "detected"     - produced by the camera AI pipeline (producer not fully identified)
+ *   "reclassified" - created internally by the firmware from a detected marker
+ *                    (139→173; 139/202/206/205→214/215/216/217)
+ * writePathConfirmed:
+ *   false for all types as of firmware 4.3.9_1782 - no external write path to create
+ *   ai_obstacle markers is confirmed (firmware 4.3.9_1782).
+ *   Labels are resolved via AI_CLASSIFIER_IDS.
+ */
+const STAIN_MARKER_TYPES = Object.freeze([
+    Object.freeze({id: "139", origin: "detected", writePathConfirmed: false}),
+    Object.freeze({id: "202", origin: "detected", writePathConfirmed: false}),
+    Object.freeze({id: "205", origin: "detected", writePathConfirmed: false}),
+    Object.freeze({id: "206", origin: "detected", writePathConfirmed: false}),
+    Object.freeze({id: "173", origin: "reclassified", writePathConfirmed: false}),
+    Object.freeze({id: "214", origin: "reclassified", writePathConfirmed: false}),
+    Object.freeze({id: "215", origin: "reclassified", writePathConfirmed: false}),
+    Object.freeze({id: "216", origin: "reclassified", writePathConfirmed: false}),
+    Object.freeze({id: "217", origin: "reclassified", writePathConfirmed: false})
+]);
 
 const WATER_HOOKUP_ERRORS = Object.freeze({
     1: "Tank replacements not installed",
@@ -105,5 +137,6 @@ const WATER_HOOKUP_ERRORS = Object.freeze({
 
 module.exports = {
     WATER_HOOKUP_ERRORS: WATER_HOOKUP_ERRORS,
-    AI_CLASSIFIER_IDS: AI_CLASSIFIER_IDS
+    AI_CLASSIFIER_IDS: AI_CLASSIFIER_IDS,
+    STAIN_MARKER_TYPES: STAIN_MARKER_TYPES
 };

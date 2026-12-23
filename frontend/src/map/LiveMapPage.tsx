@@ -1,7 +1,8 @@
 import {Box, Button, CircularProgress, styled, Typography, useTheme} from "@mui/material";
-import {Capability, prefetchObstacleImagesProperties, useMapSegmentationPropertiesQuery, useRobotMapQuery} from "../api";
+import {Capability, prefetchObstacleImagesProperties, useHiddenSegmentsQuery, useMapSegmentationPropertiesQuery, useRobotMapQuery} from "../api";
 import LiveMap from "./LiveMap";
 import {useCapabilitiesSupported} from "../CapabilitiesProvider";
+import {useSegmentTypeLabels} from "./useSegmentTypeLabels";
 import React from "react";
 import {useQueryClient} from "@tanstack/react-query";
 
@@ -17,6 +18,7 @@ const Container = styled(Box)({
 
 const LiveMapPage = (props: Record<string, never> ): React.ReactElement => {
     const queryClient = useQueryClient();
+    const segmentTypeLabels = useSegmentTypeLabels();
     const {
         data: mapData,
         isPending: mapIsPending,
@@ -55,6 +57,16 @@ const LiveMapPage = (props: Record<string, never> ): React.ReactElement => {
 
     const theme = useTheme();
 
+    /*
+     * hidden rooms are not rendered on the main map either.
+     * Fetched unconditionally so the main map always reflects the
+     * firmware-side hide state.
+     */
+    const {data: hiddenSegments} = useHiddenSegmentsQuery();
+    const hiddenSegmentIds = React.useMemo(() => {
+        return (hiddenSegments ?? []).map(id => String(id));
+    }, [hiddenSegments]);
+
     if (mapLoadError) {
         return (
             <Container>
@@ -92,6 +104,8 @@ const LiveMapPage = (props: Record<string, never> ): React.ReactElement => {
         rawMap={mapData}
         paletteMode={theme.palette.mode}
         trackSegmentSelectionOrder={mapSegmentationProperties ? mapSegmentationProperties.customOrderSupport : false}
+        segmentTypeLabels={segmentTypeLabels}
+        hiddenSegmentIds={hiddenSegmentIds}
 
         supportedCapabilities={{
             [Capability.MapSegmentation]: mapSegmentationCapabilitySupported,

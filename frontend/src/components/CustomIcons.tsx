@@ -92,6 +92,12 @@ export const AddRampIcon = createSvgIcon(
     "addRamp"
 );
 
+// Threshold band with an "x" marking it as unpassable, plus the add badge
+export const AddUnpassableThresholdIcon = createSvgIcon(
+    <path d="M 2 10 L 22 10 L 22 14 L 2 14 Z M 10.7 4 L 12.9 4 L 13.3 20 L 11.1 20 Z M 13.3 4 L 11.1 4 L 10.7 20 L 12.9 20 Z M 18 15 L 18 18 L 15 18 L 15 20 L 18 20 L 18 23 L 20 23 L 20 20 L 23 20 L 23 18 L 20 18 L 20 15 Z " />,
+    "addUnpassableThreshold"
+);
+
 
 export const FanSpeedOffIcon = createSvgIcon(
     <path

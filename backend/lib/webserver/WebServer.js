@@ -60,6 +60,15 @@ class WebServer {
 
         this.app = express();
         this.app.use(compression());
+        // Flood-fill pixel edits can contain tens of thousands of single-pixel
+        // edit objects (a full 224x200 frame is ~3 MB of JSON), which exceeds
+        // the default 100kb express.json() limit. Raise the limit for the
+        // pixel-edit endpoint only; body-parser skips re-parsing when the body
+        // was already consumed by this parser (req._body).
+        this.app.use(
+            "/api/v2/robot/capabilities/MapPixelEditCapability/pixels",
+            express.json({limit: "10mb"})
+        );
         this.app.use(express.json());
 
         this.app.disable("x-powered-by");

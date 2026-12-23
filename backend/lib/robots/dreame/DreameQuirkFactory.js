@@ -14,6 +14,64 @@ class DreameQuirkFactory {
     }
     /**
      * @param {string} id
+     * @param {string} title
+     * @param {string} description
+     * @param {"SmartHost" | "SmartAutoMop" | "SmartAutoWash" | "StainIdentify"} key
+     * @param {Array<string>} options
+     * @param {object} [encoding]
+     * @param {boolean} [encoding.secondCleaning]
+     * @param {number} [encoding.offset]
+     */
+    getMiscCleaningQuirk(id, title, description, key, options, encoding = {}) {
+        const {secondCleaning = false, offset = 0} = encoding;
+        const service = DreameMiotServices["GEN2"].VACUUM_2;
+        const propertyId = service.PROPERTIES.MISC_TUNABLES.PIID;
+        const readValue = async () => {
+            const response = await this.robot.miotHelper.readProperty(service.SIID, propertyId);
+            const value = DreameUtils.DESERIALIZE_MISC_TUNABLES(response)[key];
+
+            const index = (secondCleaning ? Math.abs(value) : value) - offset;
+
+            if (!Number.isInteger(value) || options[index] === undefined) {
+                throw new Error(`Received unsupported ${key} value ${value}`);
+            }
+
+            return value;
+        };
+
+        return new Quirk({
+            id: id,
+            title: title,
+            description: description,
+            options: options,
+            getter: async () => {
+                const value = await readValue();
+
+                return options[(secondCleaning ? Math.max(value, 0) : value) - offset];
+            },
+            setter: async (option) => {
+                const index = options.indexOf(option);
+
+                if (index === -1) {
+                    throw new Error(`Received invalid ${title} option ${option}`);
+                }
+
+                const current = await readValue();
+                const value = secondCleaning && index === 0 ? -Math.abs(current) : index + offset;
+
+                if (value !== current) {
+                    await this.robot.miotHelper.writeProperty(
+                        service.SIID,
+                        propertyId,
+                        DreameUtils.SERIALIZE_MISC_TUNABLES_SINGLE_TUNABLE({[key]: value})
+                    );
+                }
+            }
+        });
+    }
+
+    /**
+     * @param {string} id
      */
     getQuirk(id) {
         switch (id) {
@@ -958,6 +1016,101 @@ class DreameQuirkFactory {
                         }
                     }
                 });
+            case DreameQuirkFactory.KNOWN_QUIRKS.CLEAN_GENIUS:
+                return this.getMiscCleaningQuirk(
+                    id,
+                    "Cleaning strategy",
+                    "Lets Dreame choose cleaning settings. While enabled, the firmware can ignore manual settings such as suction, mop wetness, or per-room plans.",
+                    "SmartHost",
+                    ["off", "routine", "deep"]
+                );
+            case DreameQuirkFactory.KNOWN_QUIRKS.CLEAN_GENIUS_ORDER: {
+                const service = DreameMiotServices["GEN2"].MOP_EXPANSION;
+                const propertyId = service.PROPERTIES.CLEAN_GENIUS_ORDER.PIID;
+                const options = ["vacuum and mop", "mop after vacuum"];
+
+                return new Quirk({
+                    id: id,
+                    title: "Cleaning order",
+                    description: "Choose simultaneous cleaning or vacuuming before mopping.",
+                    options: options,
+                    getter: async () => {
+                        const value = await this.robot.miotHelper.readProperty(service.SIID, propertyId);
+
+                        if (value !== 2 && value !== 3) {
+                            throw new Error(`Received unsupported CleanGenius order ${value}`);
+                        }
+
+                        return options[value - 2];
+                    },
+                    setter: async (option) => {
+                        const index = options.indexOf(option);
+
+                        if (index === -1) {
+                            throw new Error(`Received invalid CleanGenius order ${option}`);
+                        }
+
+                        await this.robot.miotHelper.writeProperty(service.SIID, propertyId, index + 2);
+                    }
+                });
+            }
+            case DreameQuirkFactory.KNOWN_QUIRKS.AUTO_RECLEANING:
+                return this.getMiscCleaningQuirk(
+                    id,
+                    "Automatic Recleaning",
+                    "Controls whether CleanGenius revisits particularly dirty areas.",
+                    "SmartAutoMop",
+                    ["off", "deep mode", "all modes"],
+                    {secondCleaning: true}
+                );
+            case DreameQuirkFactory.KNOWN_QUIRKS.AUTO_REWASHING:
+                return this.getMiscCleaningQuirk(
+                    id,
+                    "Automatic Mop Rewashing",
+                    "Controls whether CleanGenius washes dirty mop pads again.",
+                    "SmartAutoWash",
+                    ["off", "deep mode", "all modes"],
+                    {secondCleaning: true}
+                );
+            case DreameQuirkFactory.KNOWN_QUIRKS.STAIN_RECOGNITION:
+                return this.getMiscCleaningQuirk(
+                    id,
+                    "Stain Recognition",
+                    "Lets Dreame detect stains and adjust mopping. Floor patterns may be misidentified as stains.",
+                    "StainIdentify",
+                    ["off", "on"],
+                    {offset: 1}
+                );
+            case DreameQuirkFactory.KNOWN_QUIRKS.LARGE_PARTICLES_BOOST: {
+                const service = DreameMiotServices["GEN2"].VACUUM_2;
+                const propertyId = service.PROPERTIES.AI_CAMERA_SETTINGS.PIID;
+                const mask = 0x800;
+
+                return new Quirk({
+                    id: id,
+                    title: "Large Particles Boost",
+                    description: "Increases cleaning effort when larger debris is detected during CleanGenius.",
+                    options: ["off", "on"],
+                    getter: async () => {
+                        const value = await this.robot.miotHelper.readProperty(service.SIID, propertyId);
+
+                        if (!Number.isInteger(value) || value < 0 || value > 0xFFFFFFFF) {
+                            throw new Error("Invalid AI camera settings value");
+                        }
+
+                        return (value & mask) !== 0 ? "on" : "off";
+                    },
+                    setter: async (option) => {
+                        if (option !== "on" && option !== "off") {
+                            throw new Error(`Received invalid Large Particles Boost option ${option}`);
+                        }
+
+                        await this.robot.miotHelper.updateAICameraSettings(service.SIID, propertyId, current => {
+                            return (option === "on" ? current | mask : current & ~mask) >>> 0;
+                        });
+                    }
+                });
+            }
             case DreameQuirkFactory.KNOWN_QUIRKS.OBSTACLE_RETRY_CLEAN_LATER:
                 return new Quirk({
                     id: id,
@@ -1211,7 +1364,13 @@ DreameQuirkFactory.KNOWN_QUIRKS = {
     OBSTACLE_RETRY_CLEAN_LATER: "15f0a896-c563-4560-b897-a586bd33a312",
     FAN_SPEED_ONE_TIME_TURBO: "017c40b7-dc24-48e8-a6e0-19d66528fa6d",
     AUTOMATIC_LIDAR_TOWER_RETRACTION: "3cdbd667-0729-4b18-8aa0-74dfc613e1c3",
-    STATUS_LED: "be8d6b24-65e0-42ce-8ee4-3739c407c988"
+    STATUS_LED: "be8d6b24-65e0-42ce-8ee4-3739c407c988",
+    CLEAN_GENIUS: "clean-genius-strategy",
+    AUTO_RECLEANING: "9fbc450b-d89e-48f1-8c82-d06367557888",
+    AUTO_REWASHING: "8825554e-3126-43a8-9981-dd27bb6edbea",
+    STAIN_RECOGNITION: "6342df8d-f437-42bc-bef2-bee9d55baf26",
+    LARGE_PARTICLES_BOOST: "fe4cde34-40d2-4792-8d49-5a0daea3c7f1",
+    CLEAN_GENIUS_ORDER: "clean-genius-order"
 };
 
 module.exports = DreameQuirkFactory;

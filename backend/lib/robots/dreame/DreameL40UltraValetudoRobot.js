@@ -1,10 +1,13 @@
 const capabilities = require("./capabilities");
+const CleaningStrategyCapability = require("../../core/capabilities/CleaningStrategyCapability");
+const CleaningTemplatesCapability = require("../../core/capabilities/CleaningTemplatesCapability");
 const DreameGen2ValetudoRobot = require("./DreameGen2ValetudoRobot");
 const DreameGen4ValetudoRobot = require("./DreameGen4ValetudoRobot");
 
 const DreameQuirkFactory = require("./DreameQuirkFactory");
 const DreameValetudoRobot = require("./DreameValetudoRobot");
 const entities = require("../../entities");
+const ExperimentalSettingsCapability = require("../../core/capabilities/ExperimentalSettingsCapability");
 const LinuxDuststreamingCapability = require("../common/linuxCapabilities/LinuxDuststreamingCapability");
 const Logger = require("../../Logger");
 const MiioValetudoRobot = require("../MiioValetudoRobot");
@@ -46,6 +49,14 @@ class DreameL40UltraValetudoRobot extends DreameGen4ValetudoRobot {
                 start: {
                     siid: DreameGen2ValetudoRobot.MIOT_SERVICES.VACUUM_2.SIID,
                     aiid: DreameGen2ValetudoRobot.MIOT_SERVICES.VACUUM_2.ACTIONS.START.AIID
+                },
+                /*
+                 * MAP edit action for hiding/showing segments.
+                 * Firmware key "delsr" - see DreameMapSegmentationCapability.
+                 */
+                map_edit: {
+                    siid: DreameGen2ValetudoRobot.MIOT_SERVICES.MAP.SIID,
+                    aiid: DreameGen2ValetudoRobot.MIOT_SERVICES.MAP.ACTIONS.EDIT.AIID
                 }
             },
             miot_properties: {
@@ -54,6 +65,12 @@ class DreameL40UltraValetudoRobot extends DreameGen4ValetudoRobot {
                 },
                 additionalCleanupParameters: {
                     piid: DreameGen2ValetudoRobot.MIOT_SERVICES.VACUUM_2.PROPERTIES.ADDITIONAL_CLEANUP_PROPERTIES.PIID
+                },
+                mapDetails: {
+                    piid: DreameGen2ValetudoRobot.MIOT_SERVICES.MAP.PROPERTIES.MAP_DETAILS.PIID
+                },
+                actionResult: {
+                    piid: DreameGen2ValetudoRobot.MIOT_SERVICES.MAP.PROPERTIES.ACTION_RESULT.PIID
                 }
             },
             segmentCleaningModeId: 18,
@@ -93,7 +110,8 @@ class DreameL40UltraValetudoRobot extends DreameGen4ValetudoRobot {
                 }
             },
             zoneCleaningModeId: 19,
-            maxZoneCount: 4
+            maxZoneCount: 4,
+            addToActiveCleaning: true
         }));
 
         this.registerCapability(new capabilities.DreameConsumableMonitoringCapability({
@@ -205,10 +223,184 @@ class DreameL40UltraValetudoRobot extends DreameGen4ValetudoRobot {
             ]
         }));
 
+        /*
+         * Experimental room type management. Reading seg_inf.type is
+         * confirmed live on this model; the write path follows the dreame-vacuum
+         * reference wire format (nsr with type+index+mapid) and still requires
+         * live verification, hence the feature is gated behind the experimental
+         * "Room type management" toggle (default: off).
+         *
+         * Writable room types are 1-15 per the reference implementation
+         * (Tasshack/dreame-vacuum types.py; firmware name table in MT_SendAreaInfo
+         * confirms the range). Type 0 is the custom-name mode and is handled by
+         * the rename capability, not here. Firmware evidence on this model:
+         * seg_inf.type values 4, 5, 6, 8 observed live; the CleanGenius cleanset
+         * table (GetAmazingCleanCleansets) only covers indices 0-8 and clamps
+         * higher types (9-14 -> 0, 15 -> 2).
+         */
+        const mapSegmentTypeCapability = new capabilities.DreameMapSegmentTypeCapability({
+            robot: this,
+            miot_actions: {
+                map_edit: {
+                    siid: DreameGen2ValetudoRobot.MIOT_SERVICES.MAP.SIID,
+                    aiid: DreameGen2ValetudoRobot.MIOT_SERVICES.MAP.ACTIONS.EDIT.AIID
+                }
+            },
+            miot_properties: {
+                mapDetails: {
+                    piid: DreameGen2ValetudoRobot.MIOT_SERVICES.MAP.PROPERTIES.MAP_DETAILS.PIID
+                },
+                actionResult: {
+                    piid: DreameGen2ValetudoRobot.MIOT_SERVICES.MAP.PROPERTIES.ACTION_RESULT.PIID
+                }
+            },
+            supportedTypes: [
+                {value: 1, label: "Living Room"},
+                {value: 2, label: "Bedroom"},
+                {value: 3, label: "Study"},
+                {value: 4, label: "Kitchen"},
+                {value: 5, label: "Dining Room"},
+                {value: 6, label: "Bathroom"},
+                {value: 7, label: "Balcony"},
+                {value: 8, label: "Corridor"},
+                {value: 9, label: "Utility Room"},
+                {value: 10, label: "Closet"},
+                {value: 11, label: "Meeting Room"},
+                {value: 12, label: "Office"},
+                {value: 13, label: "Fitness Area"},
+                {value: 14, label: "Recreation Area"},
+                {value: 15, label: "Secondary Bedroom"}
+            ]
+        });
+        this.registerCapability(mapSegmentTypeCapability);
+
+        /*
+         * Experimental furniture management. Reading furniture data
+         * (funiture_info / ai_furniture*) from the map payload follows the
+         * dreame-vacuum reference implementation. The write path uses
+         * "mapfurniture_v2" via the firmware's map edit interface; the entry
+         * format implemented here is live-verified on the L40 Ultra. The feature is gated behind the experimental
+         * "Furniture management" toggle (default: off).
+         *
+         * Furniture is distinct from automatically detected obstacles
+         * (ai_obstacle): furniture is manually placed by the user, obstacles
+         * are detected by the AI camera during cleaning.
+         */
+        const mapFurnitureCapability = new capabilities.DreameMapFurnitureCapability({
+            robot: this,
+            miot_actions: {
+                map_edit: {
+                    siid: DreameGen2ValetudoRobot.MIOT_SERVICES.MAP.SIID,
+                    aiid: DreameGen2ValetudoRobot.MIOT_SERVICES.MAP.ACTIONS.EDIT.AIID
+                }
+            },
+            miot_properties: {
+                mapDetails: {
+                    piid: DreameGen2ValetudoRobot.MIOT_SERVICES.MAP.PROPERTIES.MAP_DETAILS.PIID
+                },
+                actionResult: {
+                    piid: DreameGen2ValetudoRobot.MIOT_SERVICES.MAP.PROPERTIES.ACTION_RESULT.PIID
+                }
+            }
+        });
+        this.registerCapability(mapFurnitureCapability);
+
+        /*
+         * Experimental map structure editing. Reading walls_info
+         * (LIDAR-detected walls and doors) is implemented in DreameMapParser.
+         * The write path uses "wallInfoV3" (round-trip of the walls_info
+         * format) and "doorInfoV3" (8-int arrays) as read by
+         * the firmware's map edit interface. The exact write semantics are not
+         * yet live-verified, hence the feature is gated behind the experimental
+         * "Map structure editing" toggle (default: off).
+         *
+         * Detected walls/doors are distinct from user-drawn virtual walls
+         * (vw.line) and restricted zones (vw.rect, vw.mop).
+         */
+        const mapStructureEditCapability = new capabilities.DreameMapStructureEditCapability({
+            robot: this,
+            miot_actions: {
+                map_edit: {
+                    siid: DreameGen2ValetudoRobot.MIOT_SERVICES.MAP.SIID,
+                    aiid: DreameGen2ValetudoRobot.MIOT_SERVICES.MAP.ACTIONS.EDIT.AIID
+                }
+            },
+            miot_properties: {
+                mapDetails: {
+                    piid: DreameGen2ValetudoRobot.MIOT_SERVICES.MAP.PROPERTIES.MAP_DETAILS.PIID
+                },
+                actionResult: {
+                    piid: DreameGen2ValetudoRobot.MIOT_SERVICES.MAP.PROPERTIES.ACTION_RESULT.PIID
+                }
+            }
+        });
+        this.registerCapability(mapStructureEditCapability);
+
+        /*
+         * Map snapshot backup/restore. Filesystem-based approach:
+         * copies /data/ri.dat and /data/DivideMap/ to /data/valetudo_map_snapshots/.
+         * The Dreame firmware does not expose map backup/restore via a documented
+         * MIoT action (unlike Roborock's get_recover_maps/recover_map).
+         * After restore, a robot reboot is required for the firmware to reload
+         * the map from the restored persistence file.
+         */
+        this.registerCapability(new capabilities.DreameMapSnapshotCapability({
+            robot: this
+        }));
+
+        /*
+         * Pixel-level map editor. Edits the map persistence file
+         * /data/ri/<mapid>.dat2 via DreameMapFileAdapter (byte-preserving
+         * frame writer) and the PNG layers via DreameMapPngAdapter.
+         * Gated behind robot.implementationSpecificConfig.mapPixelEditEnabled
+         * (default: off) because writing the persistence file directly
+         * bypasses firmware validation.
+         */
+        this.registerCapability(new capabilities.DreameMapPixelEditCapability({
+            robot: this
+        }));
+
+        /*
+         * Manual carpet management. Write format verified live on
+         * FW 4.3.9_1782: {"cpt": {"addcpt": [[x1,y1,x2,y2,id,(ellipse)]]}}
+         * via MIoT MAP EDIT (siid 6, aiid 2, piid 4), full-replace semantics.
+         * The map payload reports carpets under vw.addcpt/vw.nocpt, which
+         * DreameMapParser reads into carpet entities.
+         */
+        this.registerCapability(new capabilities.DreameMapCarpetCapability({
+            robot: this,
+            miot_actions: {
+                map_edit: {
+                    siid: DreameGen2ValetudoRobot.MIOT_SERVICES.MAP.SIID,
+                    aiid: DreameGen2ValetudoRobot.MIOT_SERVICES.MAP.ACTIONS.EDIT.AIID
+                }
+            },
+            miot_properties: {
+                mapDetails: {
+                    piid: DreameGen2ValetudoRobot.MIOT_SERVICES.MAP.PROPERTIES.MAP_DETAILS.PIID
+                },
+                actionResult: {
+                    piid: DreameGen2ValetudoRobot.MIOT_SERVICES.MAP.PROPERTIES.ACTION_RESULT.PIID
+                }
+            }
+        }));
+        /**
+         * Experimental stain/particle marker simulation.
+         *
+         * Valetudo-local simulation of the nine ai_obstacle marker types.
+         * Display only - no write path to the firmware is confirmed.
+         * Gated behind the "Stain marker simulation" toggle (default: off).
+         */
+        const mapStainMarkerCapability = new capabilities.DreameMapStainMarkerCapability({
+            robot: this
+        });
+        this.registerCapability(mapStainMarkerCapability);
+
         this.registerCapability(new capabilities.DreameMapAnnotationsCapability({
             robot: this,
             supportedAnnotationTypes: [
                 ValetudoMapAnnotation.TYPE.THRESHOLD,
+                ValetudoMapAnnotation.TYPE.UNPASSABLE_THRESHOLD,
                 ValetudoMapAnnotation.TYPE.CURTAIN,
                 ValetudoMapAnnotation.TYPE.RAMP,
             ],
@@ -275,11 +467,51 @@ class DreameL40UltraValetudoRobot extends DreameGen4ValetudoRobot {
             ]
         }));
 
+        /**
+         * Cleaning templates: named cleaning jobs with per-clean settings,
+         * executed from the quick-access UI. Works through the existing capabilities,
+         * restores the previous settings after the cleanup has ended.
+         */
+        this.registerCapability(new CleaningTemplatesCapability({
+            robot: this
+        }));
+
+        const cleanGenius = quirkFactory.getQuirk(DreameQuirkFactory.KNOWN_QUIRKS.CLEAN_GENIUS);
+        const cleaningStrategy = new CleaningStrategyCapability({
+            robot: this,
+            strategy: cleanGenius,
+            quirks: [
+                cleanGenius,
+                quirkFactory.getQuirk(DreameQuirkFactory.KNOWN_QUIRKS.CLEAN_GENIUS_ORDER),
+                quirkFactory.getQuirk(DreameQuirkFactory.KNOWN_QUIRKS.AUTO_RECLEANING),
+                quirkFactory.getQuirk(DreameQuirkFactory.KNOWN_QUIRKS.AUTO_REWASHING),
+                quirkFactory.getQuirk(DreameQuirkFactory.KNOWN_QUIRKS.STAIN_RECOGNITION),
+                quirkFactory.getQuirk(DreameQuirkFactory.KNOWN_QUIRKS.LARGE_PARTICLES_BOOST),
+            ]
+        });
+        this.registerCapability(cleaningStrategy);
+
+        this.registerCapability(new ExperimentalSettingsCapability({
+            robot: this,
+            quirks: [
+                cleaningStrategy.getVisibilityQuirk(),
+                mapSegmentTypeCapability.getVisibilityQuirk(),
+                mapFurnitureCapability.getVisibilityQuirk(),
+                mapStructureEditCapability.getVisibilityQuirk(),
+                mapStainMarkerCapability.getVisibilityQuirk(),
+                quirkFactory.getQuirk(DreameQuirkFactory.KNOWN_QUIRKS.OBSTACLE_RETRY_CLEAN_LATER),
+            ]
+        }));
+
         this.state.upsertFirstMatchingAttribute(new entities.state.attributes.DockStatusStateAttribute({
             value: entities.state.attributes.DockStatusStateAttribute.VALUE.IDLE
         }));
 
 
+    }
+
+    get shouldDisableCleanGenius() {
+        return !CleaningStrategyCapability.isEnabled(this.config);
     }
 
     parseAndUpdateState(data) {

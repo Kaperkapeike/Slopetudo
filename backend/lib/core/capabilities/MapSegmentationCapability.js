@@ -28,6 +28,43 @@ class MapSegmentationCapability extends Capability {
     }
 
     /**
+     * Hide segments/rooms from cleaning and map view.
+     * The firmware expects the complete list of hidden segment IDs (full-replace).
+     *
+     * @param {Array<string|number>} segmentIds
+     * @returns {Promise<void>}
+     */
+    async hideSegments(segmentIds) {
+        throw new NotImplementedError();
+    }
+
+    /**
+     * Show previously hidden segments/rooms again.
+     *
+     * @param {Array<string|number>} segmentIds
+     * @returns {Promise<void>}
+     */
+    async showSegments(segmentIds) {
+        throw new NotImplementedError();
+    }
+
+    /**
+     * Show all segments (clear the complete hidden list).
+     *
+     * @returns {Promise<void>}
+     */
+    async showAllSegments() {
+        throw new NotImplementedError();
+    }
+
+    /**
+     * @returns {Array<number>} currently hidden segment IDs
+     */
+    getHiddenSegments() {
+        return [];
+    }
+
+    /**
      * @returns {MapSegmentationCapabilityProperties}
      */
     getProperties() {
@@ -36,7 +73,8 @@ class MapSegmentationCapability extends Capability {
                 min: 1,
                 max: 1
             },
-            customOrderSupport: false
+            customOrderSupport: false,
+            hideShowSupported: false
         };
     }
 
@@ -57,4 +95,5 @@ module.exports = MapSegmentationCapability;
  * @property {number} iterationCount.max
  * 
  * @property {boolean} customOrderSupport
+ * @property {boolean} [hideShowSupported]
  */

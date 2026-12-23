@@ -25,28 +25,30 @@
       "tags": [
         "MapSegmentationCapability"
       ],
-      "summary": "Clean map segments",
+      "summary": "Clean or hide/show map segments",
       "requestBody": {
         "content": {
           "application/json": {
             "schema": {
               "type": "object",
               "required": [
-                "segment_ids"
+                "action"
               ],
               "properties": {
                 "action": {
                   "type": "string",
                   "enum": [
-                    "start_segment_action"
+                    "start_segment_action",
+                    "hide_segments",
+                    "show_segments",
+                    "show_all_segments"
                   ]
                 },
                 "segment_ids": {
                   "type": "array",
                   "items": {
                     "type": "string",
-                    "description": "Segment IDs to clean",
-                    "minimum": 1
+                    "description": "Segment IDs"
                   }
                 },
                 "iterations": {
@@ -148,6 +150,34 @@
                   },
                   "customOrderSupported": {
                     "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "/api/v2/robot/capabilities/MapSegmentationCapability/hidden": {
+    "get": {
+      "tags": [
+        "MapSegmentationCapability"
+      ],
+      "summary": "Get hidden segment IDs",
+      "responses": {
+        "200": {
+          "description": "Ok",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "hidden_segments": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    }
                   }
                 }
               }

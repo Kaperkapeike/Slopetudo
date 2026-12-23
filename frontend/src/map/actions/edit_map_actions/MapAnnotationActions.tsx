@@ -3,42 +3,106 @@ import {
     StatusState,
     useMapAnnotationsMutation,
     useMapAnnotationsPropertiesQuery,
+    useMapFurnitureMutation,
+    useMapFurniturePropertiesQuery,
     ValetudoMapAnnotation,
     ValetudoMapAnnotationType,
+    ValetudoMapFurnitureType,
 } from "../../../api";
 import React from "react";
 import {Box, Button, CircularProgress, Container, Grid2, Typography} from "@mui/material";
+import {
+    AcUnit as AcUnitIcon,
+    Bed as BedIcon,
+    Blinds as BlindsIcon,
+    Chair as ChairIcon,
+    ChairAlt as ChairAltIcon,
+    Dining as DiningIcon,
+    DoorFront as DoorFrontIcon,
+    Inventory2 as Inventory2Icon,
+    Kitchen as KitchenIcon,
+    LocalLaundryService as LaundryIcon,
+    PropaneTank as PropaneTankIcon,
+    Shower as ShowerIcon,
+    TableRestaurant as TableRestaurantIcon,
+    Tv as TvIcon,
+    Wc as WcIcon,
+    Weekend as WeekendIcon
+} from "@mui/icons-material";
 import {ActionButton} from "../../Styled";
 import {PointCoordinates} from "../../utils/types";
 import {Add as AddIcon, Clear as ClearIcon, Refresh as RefreshIcon, Save as SaveIcon,} from "@mui/icons-material";
-import {AddCurtainIcon, AddRampIcon, AddThresholdIcon} from "../../../components/CustomIcons";
+import {AddCurtainIcon, AddRampIcon, AddThresholdIcon, AddUnpassableThresholdIcon} from "../../../components/CustomIcons";
 import MapActionsCombinedActionsMenuPopoverButton from "../../MapActionsCombinedActionsMenuPopoverButton";
 import ThresholdClientStructure from "../../structures/client_structures/ThresholdClientStructure";
+import UnpassableThresholdClientStructure from "../../structures/client_structures/UnpassableThresholdClientStructure";
 import CurtainClientStructure from "../../structures/client_structures/CurtainClientStructure";
 import RampClientStructure from "../../structures/client_structures/RampClientStructure";
+import FurnitureClientStructure from "../../structures/client_structures/FurnitureClientStructure";
+import {furnitureClientStructuresToValetudo} from "../../utils/structureConversions";
 
 interface MapAnnotationActionsProperties {
     robotStatus: StatusState,
     thresholds: Array<ThresholdClientStructure>,
+    unpassableThresholds: Array<UnpassableThresholdClientStructure>,
     curtains: Array<CurtainClientStructure>,
     ramps: Array<RampClientStructure>,
 
     convertPixelCoordinatesToCMSpace(coordinates: PointCoordinates) : PointCoordinates
 
     onAddThreshold(): void,
+    onAddUnpassableThreshold(): void,
     onAddCurtain(): void,
     onAddRamp(): void,
 
     onSave(): void;
     onRefresh(): void;
     onClear(): void;
+
+    // Slopetudo addition: furniture editing is integrated into
+    // this editor. The furniture properties are only provided when the robot
+    // supports the MapFurniture capability; everything below stays invisible
+    // otherwise.
+    furnitureItems?: Array<FurnitureClientStructure>,
+    onAddFurniture?: (furnitureType: string) => void,
 }
+
+// Slopetudo addition: one pictogram per furniture type; unknown
+// types fall back to a generic furniture icon
+const FURNITURE_TYPE_ICONS: Record<string, React.ComponentType<any>> = {
+    [ValetudoMapFurnitureType.BedsideTable]: BedIcon,
+    [ValetudoMapFurnitureType.WallAirConditioner]: AcUnitIcon,
+    [ValetudoMapFurnitureType.Chair]: ChairIcon,
+    [ValetudoMapFurnitureType.Sofa]: WeekendIcon,
+    [ValetudoMapFurnitureType.EndTable]: TableRestaurantIcon,
+    [ValetudoMapFurnitureType.TvMonitor]: TvIcon,
+    [ValetudoMapFurnitureType.TvCabinet]: TvIcon,
+    [ValetudoMapFurnitureType.DiningTable]: DiningIcon,
+    [ValetudoMapFurnitureType.RangeHood]: KitchenIcon,
+    [ValetudoMapFurnitureType.Cupboard]: Inventory2Icon,
+    [ValetudoMapFurnitureType.GasWaterHeater]: PropaneTankIcon,
+    [ValetudoMapFurnitureType.Toilet]: WcIcon,
+    [ValetudoMapFurnitureType.ShowerHead]: ShowerIcon,
+    [ValetudoMapFurnitureType.ElectricWaterHeater]: PropaneTankIcon,
+    [ValetudoMapFurnitureType.Refrigerator]: KitchenIcon,
+    [ValetudoMapFurnitureType.WasherDryer]: LaundryIcon,
+    [ValetudoMapFurnitureType.Door]: DoorFrontIcon,
+    [ValetudoMapFurnitureType.BlackDeskLeg]: ChairAltIcon,
+    [ValetudoMapFurnitureType.FurnitureLeg]: ChairAltIcon,
+    [ValetudoMapFurnitureType.FurnitureLegBlack]: ChairAltIcon,
+    [ValetudoMapFurnitureType.FurnitureLegBar]: BlindsIcon,
+};
+
+const furnitureTypeIcon = (type: string): React.ComponentType<any> => {
+    return FURNITURE_TYPE_ICONS[type] ?? WeekendIcon;
+};
 
 const MapAnnotationActions = (
     props: MapAnnotationActionsProperties
 ): React.ReactElement => {
     const {
         thresholds,
+        unpassableThresholds,
         curtains,
         ramps,
 
@@ -46,6 +110,7 @@ const MapAnnotationActions = (
 
 
         onAddThreshold,
+        onAddUnpassableThreshold,
         onAddCurtain,
         onAddRamp,
 
@@ -68,7 +133,27 @@ const MapAnnotationActions = (
     } = useMapAnnotationsMutation({
         onSuccess: onSave,
     });
+
+    // Slopetudo addition: furniture is saved together with the
+    // annotations. The mutation is registered unconditionally, but only used
+    // when furniture editing is active (furnitureItems provided).
+    const {
+        mutate: saveFurniture,
+        isPending: furnitureSaving
+    } = useMapFurnitureMutation({
+        onSuccess: onSave,
+    });
+
+    const {
+        data: mapFurnitureProperties
+    } = useMapFurniturePropertiesQuery(props.furnitureItems !== undefined);
+
     const canEdit = props.robotStatus.value === "docked";
+    const saving = annotationsSaving || furnitureSaving;
+
+    // Slopetudo addition: furniture gets its own button whose menu
+    // offers all supported furniture types; picking one places it directly
+    const furnitureActive = props.furnitureItems !== undefined && props.onAddFurniture !== undefined;
 
     const handleSaveClick = React.useCallback(() => {
         if (!canEdit) {
@@ -89,6 +174,23 @@ const MapAnnotationActions = (
             mapAnnotations.push({
                 type: ValetudoMapAnnotationType.Threshold,
                 points: [ pA, pC ]
+            });
+        });
+
+        unpassableThresholds.forEach((t) => {
+            const pA = convertPixelCoordinatesToCMSpace({
+                x: t.x0,
+                y: t.y0
+            });
+            const pC = convertPixelCoordinatesToCMSpace({
+                x: t.x1,
+                y: t.y1
+            });
+
+            mapAnnotations.push({
+                type: ValetudoMapAnnotationType.UnpassableThreshold,
+                points: [ pA, pC ],
+                metaData: t.metaData !== undefined ? {...t.metaData} : undefined
             });
         });
 
@@ -133,7 +235,13 @@ const MapAnnotationActions = (
         });
 
         saveAnnotations(mapAnnotations);
-    }, [canEdit, saveAnnotations, thresholds, curtains, ramps, convertPixelCoordinatesToCMSpace]);
+
+        // Slopetudo addition: full-replace semantics, ALWAYS send,
+        // even an empty array — deleting the last furniture item must persist.
+        if (props.furnitureItems !== undefined && props.onAddFurniture !== undefined) {
+            saveFurniture(furnitureClientStructuresToValetudo(props.furnitureItems, convertPixelCoordinatesToCMSpace));
+        }
+    }, [canEdit, saveAnnotations, thresholds, unpassableThresholds, curtains, ramps, convertPixelCoordinatesToCMSpace, saveFurniture, props.furnitureItems, props.onAddFurniture]);
 
     if (mapAnnotationsPropertiesLoadError) {
         return (
@@ -177,7 +285,7 @@ const MapAnnotationActions = (
                 canEdit &&
                 <Grid2>
                     <ActionButton
-                        disabled={annotationsSaving}
+                        disabled={saving}
                         color="inherit"
                         size="medium"
                         variant="extended"
@@ -185,7 +293,7 @@ const MapAnnotationActions = (
                     >
                         <SaveIcon style={{marginRight: "0.25rem", marginLeft: "-0.25rem"}}/>
                         Save
-                        {annotationsSaving && (
+                        {saving && (
                             <CircularProgress
                                 color="inherit"
                                 size={18}
@@ -196,12 +304,49 @@ const MapAnnotationActions = (
                 </Grid2>
             }
             {
+                /* Slopetudo addition: furniture gets its own button;
+                   the menu lists all supported furniture types, picking one
+                   places the furniture directly at the viewport center */
+                canEdit && furnitureActive &&
+                <MapActionsCombinedActionsMenuPopoverButton
+                    icon={<WeekendIcon/>}
+                    label={"Furniture (" + props.furnitureItems!.length + ")"}
+                    disabled={saving}
+                >
+                    {(close) => (
+                        <>
+                            {
+                                (mapFurnitureProperties?.supportedFurnitureTypes ?? []).map((type) => {
+                                    const TypeIcon = furnitureTypeIcon(type);
+
+                                    return (
+                                        <ActionButton
+                                            key={"furniture_" + type}
+                                            color="inherit"
+                                            size="medium"
+                                            variant="extended"
+                                            onClick={() => {
+                                                props.onAddFurniture!(type);
+                                                close();
+                                            }}
+                                        >
+                                            <TypeIcon style={{marginRight: "0.25rem", marginLeft: "-0.25rem"}}/>
+                                            {type[0].toUpperCase() + type.slice(1).replace(/_/g, " ")}
+                                        </ActionButton>
+                                    );
+                                })
+                            }
+                        </>
+                    )}
+                </MapActionsCombinedActionsMenuPopoverButton>
+            }
+            {
                 canEdit &&
 
                 <MapActionsCombinedActionsMenuPopoverButton
                     icon={<AddIcon/>}
                     label="Add"
-                    disabled={annotationsSaving}
+                    disabled={saving}
                 >
                     {(close) => (
                         <>
@@ -218,6 +363,21 @@ const MapAnnotationActions = (
                                 >
                                     <AddThresholdIcon style={{marginRight: "0.25rem", marginLeft: "-0.25rem"}}/>
                                     Threshold ({thresholds.length})
+                                </ActionButton>
+                            }
+                            {
+                                mapAnnotationsProperties.supportedAnnotationTypes.includes(ValetudoMapAnnotationType.UnpassableThreshold) &&
+                                <ActionButton
+                                    color="inherit"
+                                    size="medium"
+                                    variant="extended"
+                                    onClick={() => {
+                                        onAddUnpassableThreshold();
+                                        close();
+                                    }}
+                                >
+                                    <AddUnpassableThresholdIcon style={{marginRight: "0.25rem", marginLeft: "-0.25rem"}}/>
+                                    Unpassable threshold ({unpassableThresholds.length})
                                 </ActionButton>
                             }
                             {
@@ -260,7 +420,13 @@ const MapAnnotationActions = (
                     <ActionButton
                         color="inherit"
                         size="medium"
-                        disabled={thresholds.length === 0 && curtains.length === 0 && ramps.length === 0}
+                        disabled={
+                            thresholds.length === 0 &&
+                            unpassableThresholds.length === 0 &&
+                            curtains.length === 0 &&
+                            ramps.length === 0 &&
+                            (props.furnitureItems === undefined || props.furnitureItems.length === 0)
+                        }
                         variant="extended"
                         onClick={onClear}
                     >

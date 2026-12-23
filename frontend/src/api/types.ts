@@ -24,6 +24,12 @@ export enum Capability {
     MapReset = "MapResetCapability",
     MapSegmentEdit = "MapSegmentEditCapability",
     MapSegmentRename = "MapSegmentRenameCapability",
+    MapSegmentType = "MapSegmentTypeCapability",
+    MapFurniture = "MapFurnitureCapability",
+    MapCarpet = "MapCarpetCapability",
+    MapStructureEdit = "MapStructureEditCapability",
+    MapPixelEdit = "MapPixelEditCapability",
+    MapStainMarker = "MapStainMarkerCapability",
     MapSegmentMaterialControl = "MapSegmentMaterialControlCapability",
     MapSegmentation = "MapSegmentationCapability",
     MapSnapshot = "MapSnapshotCapability",
@@ -49,6 +55,9 @@ export enum Capability {
     WifiScan = "WifiScanCapability",
     ZoneCleaning = "ZoneCleaningCapability",
     Quirks = "QuirksCapability",
+    ExperimentalSettings = "ExperimentalSettingsCapability",
+    CleaningStrategy = "CleaningStrategyCapability",
+    CleaningTemplates = "CleaningTemplatesCapability",
     ObstacleImages = "ObstacleImagesCapability",
     MapAnnotations = "MapAnnotationsCapability",
     Duststreaming = "DuststreamingCapability",
@@ -74,6 +83,7 @@ export interface ZoneActionRequestParameters {
 }
 
 export interface ZoneProperties {
+    addToActiveCleaning?: boolean;
     zoneCount: {
         min: number;
         max: number;
@@ -90,11 +100,14 @@ export interface MapSegmentationProperties {
         max: number;
     };
     customOrderSupport: boolean;
+    hideShowSupported: boolean;
 }
 
 export interface Segment {
     id: string;
     name?: string;
+    type?: number;
+    index?: number;
 }
 
 export interface RobotInformation {
@@ -194,6 +207,45 @@ export interface MapSegmentEditSplitRequestParameters {
 export interface MapSegmentRenameRequestParameters {
     segment_id: string;
     name: string;
+}
+
+export interface MapSegmentTypeProperties {
+    supportedTypes: Array<{
+        value: number;
+        label: string;
+    }>;
+    cleaningProfilesSupported?: boolean;
+}
+
+export interface RoomCleaningProfile {
+    suction: number;
+    wetness: number;
+    repetitions: number;
+    mode: number;
+}
+
+export interface RoomCleaningSettings {
+    revision: string;
+    pending: boolean;
+    unconfirmed?: boolean;
+    enabled: boolean;
+    position: number;
+    order: string[];
+    names?: Record<string, string>;
+    customOrder: boolean;
+    profile: RoomCleaningProfile;
+}
+
+export type RoomCleaningSettingsUpdate =
+    | {action: "set_cleaning_profile"; segment_id: string; revision: string; profile: RoomCleaningProfile}
+    | {action: "set_cleaning_order"; segment_id: string; revision: string; position: number}
+    | {action: "set_cleaning_profiles_enabled"; enabled: boolean}
+    | {action: "publish_room_settings"; revision: string; profiles?: Record<string, RoomCleaningProfile>;
+        order?: string[]; types?: Record<string, number>; names?: Record<string, string>; enabled?: boolean};
+
+export interface MapSegmentTypeRequestParameters {
+    segment_id: string;
+    type: number;
 }
 
 export interface MapSegmentMaterialControlRequestParameters {
@@ -583,6 +635,8 @@ export interface StatisticsProperties {
     availableStatistics: Array<ValetudoDataPointType>
 }
 
+export type FirmwareSettingsCapability = Capability.Quirks | Capability.ExperimentalSettings | Capability.CleaningStrategy;
+
 export interface Quirk {
     id: string,
     options: Array<string>,
@@ -650,15 +704,136 @@ export enum ValetudoMapAnnotationType {
     Curtain = "curtain",
 
     Ramp = "ramp",
+    UnpassableThreshold = "unpassable_threshold",
 }
 
 export interface ValetudoMapAnnotation {
     type: ValetudoMapAnnotationType,
-    points: Array<Point>
+    points: Array<Point>,
+    metaData?: Record<string, unknown>
 }
 
 export interface MapAnnotationsProperties {
     supportedAnnotationTypes: Array<ValetudoMapAnnotationType>
+}
+
+export enum ValetudoMapFurnitureType {
+    BedsideTable = "bedside_table",
+    WallAirConditioner = "wall_air_conditioning",
+    Chair = "chair",
+    Sofa = "sofa",
+    EndTable = "end_table",
+    TvMonitor = "tvmonitor",
+    TvCabinet = "tv_cabinet",
+    DiningTable = "dining_table",
+    RangeHood = "range_hood",
+    Cupboard = "cupboard",
+    GasWaterHeater = "gas_water_heater",
+    Toilet = "toilet",
+    ShowerHead = "showerhead",
+    ElectricWaterHeater = "electric_water_heater",
+    Refrigerator = "refrigerator",
+    WasherDryer = "washer_dryer",
+    Door = "door",
+    BlackDeskLeg = "black_desk_leg",
+    FurnitureLeg = "furniture_leg",
+    FurnitureLegBlack = "furniture_leg_black",
+    FurnitureLegBar = "furniture_leg_bar",
+}
+
+export interface ValetudoMapFurniture {
+    type: ValetudoMapFurnitureType | string,
+    points: Array<Point>,
+    metaData?: {
+        id?: string | number,
+        furnitureType?: string,
+        typeId?: number,
+        segmentId?: number,
+        angle?: number,
+        scale?: number,
+        sizeType?: number,
+        width?: number,
+        height?: number,
+        centerX?: number,
+        centerY?: number,
+        format?: number,
+        sourceKey?: string,
+    }
+}
+
+export interface MapFurnitureProperties {
+    supportedFurnitureTypes: Array<string>
+}
+
+export interface ValetudoMapCarpet {
+    points: Array<Point>,
+    metaData?: {
+        id?: string | number,
+        ellipse?: boolean,
+        carpetType?: number,
+        noCarpet?: boolean,
+    }
+}
+
+export interface MapCarpetProperties {
+    supportedShapes: Array<string>
+}
+
+export interface DetectedWall {
+    points: Array<number>,
+    metaData?: {
+        roomId?: number,
+        floorType?: number,
+        wallType?: number,
+        normalX?: number,
+        normalY?: number,
+    }
+}
+
+export interface DetectedDoor {
+    points: Array<number>,
+    metaData?: {
+        doorId?: number,
+        neighborDoorId?: number,
+        doorType?: number,
+        doorStatus?: number,
+    }
+}
+
+export interface MapStructureEditProperties {
+    supportedWallTypes: Array<number>,
+    supportedDoorTypes: Array<number>,
+}
+
+export interface ValetudoMapSnapshot {
+    id: string,
+    timestamp?: string,
+}
+
+
+export interface StainMarkerTypeInfo {
+    id: string,
+    label: string,
+    origin: "detected" | "reclassified" | string,
+    writePathConfirmed: boolean
+}
+
+export interface MapStainMarkerProperties {
+    supportedMarkerTypes: Array<StainMarkerTypeInfo>
+}
+
+export interface ValetudoStainMarker {
+    type: string,
+    points: Array<{x: number, y: number}>,
+    metaData?: {
+        id?: string,
+        vendorMapId?: string,
+        [key: string]: unknown
+    }
+}
+
+export interface MapStainMarkerState extends MapStainMarkerProperties {
+    simulatedMarkers: Array<ValetudoStainMarker>
 }
 
 
@@ -693,3 +868,119 @@ export interface AutoEmptyDockAutoEmptyDurationPayload {
 export interface AutoEmptyDockAutoEmptyDurationControlProperties {
     supportedDurations: Array<AutoEmptyDockAutoEmptyDuration>,
 }
+
+export interface PixelFrameDTO {
+    width: number;
+    height: number;
+    pixelSize: number;
+    mapType: string;
+    imageBase64: string;
+    headerBase64: string;
+}
+
+export interface PixelFramesResponse {
+    filePath: string;
+    outer: PixelFrameDTO;
+    rism: PixelFrameDTO | null;
+}
+
+export interface PixelEditDTO {
+    x: number;
+    y: number;
+    type?: number;
+    segmentId?: number;
+    isWall?: number;
+    isCarpet?: number;
+}
+
+export interface PixelEditsRequest {
+    frame: "outer" | "rism";
+    edits: Array<PixelEditDTO>;
+}
+
+// --- Cleaning templates, additive block ---
+export type CleaningTemplateActionType = "full_cleanup" | "segment_cleanup" | "zone_cleanup";
+
+export type CleaningTemplatePreActionType = "fan_speed_control" | "water_usage_control" | "operation_mode_control";
+
+export interface CleaningTemplatePreAction {
+    type: CleaningTemplatePreActionType;
+    params: {
+        value: string;
+    };
+}
+
+export interface CleaningTemplate {
+    // Optional when saving a new template: the server assigns a uuid if missing
+    id?: string;
+    label: string; // 1..24 characters
+    vendorMapId: string;
+    action: {
+        type: CleaningTemplateActionType;
+        params: {
+            segment_ids?: string[]; // only segment_cleanup, order = cleaning order
+            iterations?: number; // 1..4
+            custom_order?: boolean; // only segment_cleanup
+            zones?: Array<Zone>; // only zone_cleanup, coordinates in cm
+        };
+    };
+    pre_actions: Array<CleaningTemplatePreAction>;
+    settings: {
+        quirks: Array<{id: string; value: string}>;
+        cleanRoute?: CleanRoute;
+        obstacleAvoidance?: boolean;
+        petObstacleAvoidance?: boolean;
+        collisionAvoidantNavigation?: boolean;
+        mopExtension?: boolean;
+        mopTwist?: boolean;
+        mopExtensionFurnitureLegHandling?: boolean;
+    };
+    created?: string;
+    modified?: string;
+}
+
+export interface CleaningTemplatesProperties {
+    supportedActionTypes: Array<CleaningTemplateActionType>;
+    supportedPreActionTypes: Array<CleaningTemplatePreActionType>;
+    presets: {
+        fan_speed_control: string[];
+        water_usage_control: string[];
+        operation_mode_control: string[];
+    };
+    quirks: Array<{
+        id: string;
+        title: string;
+        options: string[];
+        value: string;
+    }>;
+    supportedRoutes: string[]; // empty if CleanRouteControlCapability is missing
+    toggles: {
+        obstacleAvoidance: boolean;
+        petObstacleAvoidance: boolean;
+        collisionAvoidantNavigation: boolean;
+        mopExtension: boolean;
+        mopTwist: boolean;
+        mopExtensionFurnitureLegHandling: boolean;
+    };
+    iterationCount: {
+        min: number;
+        max: number;
+    };
+    customOrderSupport: boolean;
+    zoneCount: {
+        min: number;
+        max: number;
+    };
+}
+
+export interface CleaningTemplatesState {
+    templates: Array<CleaningTemplate>;
+    properties: CleaningTemplatesProperties;
+}
+
+export type CleaningTemplatesAction =
+    | {action: "save"; template: CleaningTemplate}
+    | {action: "rename"; id: string; label: string}
+    | {action: "delete"; id: string}
+    | {action: "execute"; id: string};
+

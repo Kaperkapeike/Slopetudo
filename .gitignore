@@ -18,3 +18,6 @@ build/
 /backend/lib/robots/midea/generated/midea_protobufs.js
 
 /docs/dist
+
+# Never commit locally captured robot maps.
+/backend/lib/robots/mock/real_map.bin

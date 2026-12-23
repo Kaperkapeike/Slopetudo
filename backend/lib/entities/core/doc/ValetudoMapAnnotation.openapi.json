@@ -8,6 +8,7 @@
             "type": "string",
             "enum": [
               "threshold",
+              "unpassable_threshold",
               "curtain",
               "ramp"
             ]
@@ -17,6 +18,10 @@
             "items": {
               "$ref": "#/components/schemas/CoordinateDTO"
             }
+          },
+          "metaData": {
+            "type": "object",
+            "description": "Optional device-specific metadata, e.g. the ramp angle reported by the firmware. Ignored when writing annotations to the robot."
           }
         },
         "required": ["type", "points"]

@@ -1,5 +1,5 @@
 import BaseMap, {MapContainer, MapProps, MapState, usePendingMapAction} from "./BaseMap";
-import {Capability} from "../api";
+import {Capability, CleaningTemplate} from "../api";
 import GoToTargetClientStructure from "./structures/client_structures/GoToTargetClientStructure";
 import {ActionsContainer} from "./Styled";
 import SegmentActions from "./actions/live_map_actions/SegmentActions";
@@ -11,6 +11,8 @@ import {TapTouchHandlerEvent} from "./utils/touch_handling/events/TapTouchHandle
 import React from "react";
 import {LiveMapModeSwitcher} from "./LiveMapModeSwitcher";
 import {Button, Dialog, DialogActions, DialogContent, DialogTitle} from "@mui/material";
+import {PointCoordinates} from "./utils/types";
+import {TemplateAdjustmentActionType, useTemplateAdjustment} from "./templateAdjustmentStore";
 
 
 export type LiveMapMode = "segments" | "zones" | "goto" | "none";
@@ -27,11 +29,14 @@ interface LiveMapProps extends MapProps {
 interface LiveMapState extends MapState {
     mode: LiveMapMode,
     zones: Array<ZoneClientStructure>,
-    goToTarget: GoToTargetClientStructure | undefined
+    goToTarget: GoToTargetClientStructure | undefined,
+    adjustmentActive: boolean
 }
 
 class LiveMap extends BaseMap<LiveMapProps, LiveMapState> {
     private readonly supportedModes: Array<LiveMapMode>;
+    private templateAdjustmentUnsubscribe: (() => void) | undefined;
+    private handledAdjustmentSessionId = -1;
 
     constructor(props: LiveMapProps) {
         super(props);
@@ -69,8 +74,135 @@ class LiveMap extends BaseMap<LiveMapProps, LiveMapState> {
             dialogBody: "This should never be visible",
 
             zones: [],
-            goToTarget: undefined
+            goToTarget: undefined,
+            adjustmentActive: false
         };
+    }
+
+    componentDidMount(): void {
+        super.componentDidMount();
+
+        this.templateAdjustmentUnsubscribe = useTemplateAdjustment.subscribe((state) => {
+            const adjustmentActive = state.phase === "map";
+
+            if (adjustmentActive !== this.state.adjustmentActive) {
+                this.setState({adjustmentActive: adjustmentActive});
+            }
+
+            if (state.phase === "map" && state.sessionId !== this.handledAdjustmentSessionId) {
+                this.handledAdjustmentSessionId = state.sessionId;
+                this.beginAdjustment(state.actionType, state.draftTemplate);
+            }
+        });
+
+        /*
+            A session can never legitimately be active when the map (re)mounts, because
+            componentWillUnmount finishes active sessions and adjustments can only be
+            started from the edit dialog which lives next to this map. Reset defensively
+            to avoid a stuck UI in case that ever changes.
+         */
+        if (useTemplateAdjustment.getState().phase !== "idle") {
+            useTemplateAdjustment.getState().finishAdjustment();
+        }
+    }
+
+    componentWillUnmount(): void {
+        this.templateAdjustmentUnsubscribe?.();
+        this.templateAdjustmentUnsubscribe = undefined;
+
+        // Abort a possibly active adjustment session so no stale state survives the unmount
+        if (useTemplateAdjustment.getState().phase !== "idle") {
+            useTemplateAdjustment.getState().finishAdjustment();
+        }
+
+        super.componentWillUnmount();
+    }
+
+    /*
+     * Preload the map with the template draft's area selection for adjustment.
+     * Runs while the template adjustment store is in phase "map".
+     */
+    private beginAdjustment(
+        actionType: TemplateAdjustmentActionType | null,
+        draftTemplate: CleaningTemplate | null
+    ): void {
+        // Clear the current selection without going through the mode switcher's clear logic
+        this.structureManager.getMapStructures().forEach(s => {
+            if (s.type === SegmentLabelMapStructure.TYPE) {
+                (s as SegmentLabelMapStructure).selected = false;
+            }
+        });
+        this.structureManager.getClientStructures().forEach(s => {
+            if (s.type === ZoneClientStructure.TYPE || s.type === GoToTargetClientStructure.TYPE) {
+                this.structureManager.removeClientStructure(s);
+            }
+        });
+
+        if (actionType === "segment_cleanup") {
+            const segmentIds = draftTemplate?.action.params.segment_ids ?? [];
+
+            this.structureManager.getMapStructures().forEach(s => {
+                if (s.type === SegmentLabelMapStructure.TYPE) {
+                    const label = s as SegmentLabelMapStructure;
+
+                    label.selected = segmentIds.includes(label.id);
+                }
+            });
+
+            this.setState({
+                mode: "segments",
+                selectedSegmentIds: segmentIds
+            }, () => {
+                // updateState preserves the order of the previously selected ids (template order)
+                this.updateState();
+                this.redrawLayers();
+            });
+        } else {
+            (draftTemplate?.action.params.zones ?? []).forEach(zone => {
+                const pA = this.structureManager.convertCMCoordinatesToPixelSpace(zone.points.pA);
+                const pC = this.structureManager.convertCMCoordinatesToPixelSpace(zone.points.pC);
+
+                this.structureManager.addClientStructure(new ZoneClientStructure(
+                    pA.x, pA.y,
+                    pC.x, pC.y,
+                    true
+                ));
+            });
+
+            this.setState({mode: "zones"}, () => {
+                this.updateState();
+                this.draw();
+            });
+        }
+    }
+
+    /*
+     * Reads the current map selection and hands it back to the template adjustment
+     * store, which switches to phase "modal" so the edit dialog reopens.
+     */
+    private applyAdjustmentSelection(): void {
+        const store = useTemplateAdjustment.getState();
+
+        if (this.state.mode === "segments") {
+            store.applySelection({segment_ids: [...this.state.selectedSegmentIds]});
+        } else if (this.state.mode === "zones") {
+            const convert = (coordinates: PointCoordinates): PointCoordinates => {
+                return this.structureManager.convertPixelCoordinatesToCMSpace(coordinates);
+            };
+
+            store.applySelection({
+                zones: this.state.zones.map(zone => {
+                    return {
+                        points: {
+                            pA: convert({x: zone.x0, y: zone.y0}),
+                            pB: convert({x: zone.x1, y: zone.y0}),
+                            pC: convert({x: zone.x1, y: zone.y1}),
+                            pD: convert({x: zone.x0, y: zone.y1})
+                        }
+                    };
+                })
+            });
+        }
     }
 
     protected updateState() : void {
@@ -173,7 +305,7 @@ class LiveMap extends BaseMap<LiveMapProps, LiveMapState> {
                     }}
                 />
                 {
-                    this.supportedModes.length > 0 &&
+                    this.supportedModes.length > 0 && !this.state.adjustmentActive &&
                     <LiveMapModeSwitcher
                         supportedModes={this.supportedModes}
                         currentMode={this.state.mode}
@@ -219,6 +351,13 @@ class LiveMap extends BaseMap<LiveMapProps, LiveMapState> {
 
                         <SegmentActions
                             segments={this.state.selectedSegmentIds}
+                            adjustmentActive={this.state.adjustmentActive}
+                            onApplyAdjustment={() => {
+                                this.applyAdjustmentSelection();
+                            }}
+                            onCancelAdjustment={() => {
+                                useTemplateAdjustment.getState().cancelAdjustment();
+                            }}
                             onClear={() => {
                                 this.structureManager.getMapStructures().forEach(s => {
                                     if (s.type === SegmentLabelMapStructure.TYPE) {
@@ -238,6 +377,13 @@ class LiveMap extends BaseMap<LiveMapProps, LiveMapState> {
 
                         <ZoneActions
                             zones={this.state.zones}
+                            adjustmentActive={this.state.adjustmentActive}
+                            onApplyAdjustment={() => {
+                                this.applyAdjustmentSelection();
+                            }}
+                            onCancelAdjustment={() => {
+                                useTemplateAdjustment.getState().cancelAdjustment();
+                            }}
                             convertPixelCoordinatesToCMSpace={(coordinates => {
                                 return this.structureManager.convertPixelCoordinatesToCMSpace(coordinates);
                             })}

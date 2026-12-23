@@ -1,6 +1,7 @@
 import {Box, Button, CircularProgress, styled, Typography, useTheme} from "@mui/material";
 import {
     Capability,
+    useHiddenSegmentsQuery,
     useRobotMapQuery,
     useRobotStatusQuery
 } from "../api";
@@ -11,6 +12,8 @@ import {VirtualRestrictionEditHelp} from "./res/VirtualRestrictionEditHelp";
 import {useSnackbar} from "notistack";
 import React from "react";
 import {MapAnnotationsHelp} from "./res/MapAnnotationsHelp";
+import {StainMarkerEditHelp} from "./res/StainMarkerEditHelp";
+import {useSegmentTypeLabels} from "./useSegmentTypeLabels";
 
 
 const Container = styled(Box)({
@@ -44,6 +47,10 @@ const EditMapPage = (props: {
         mapSegmentMaterialControlCapabilitySupported,
 
         mapAnnotationsCapabilitySupported,
+        mapFurnitureCapabilitySupported,
+        mapStainMarkerCapabilitySupported,
+        mapCarpetCapabilitySupported,
+        mapStructureEditCapabilitySupported,
     ] = useCapabilitiesSupported(
         Capability.CombinedVirtualRestrictions,
 
@@ -51,11 +58,25 @@ const EditMapPage = (props: {
         Capability.MapSegmentRename,
         Capability.MapSegmentMaterialControl,
 
-        Capability.MapAnnotations
+        Capability.MapAnnotations,
+        Capability.MapFurniture,
+        Capability.MapStainMarker,
+        Capability.MapCarpet,
+        Capability.MapStructureEdit
     );
 
     const theme = useTheme();
     const {enqueueSnackbar} = useSnackbar();
+    const segmentTypeLabels = useSegmentTypeLabels();
+
+    /*
+     * hidden rooms are grayed out on the map.
+     * Only fetched in the segments editor, where hide/show is operated.
+     */
+    const {data: hiddenSegments} = useHiddenSegmentsQuery(props.mode === "segments");
+    const hiddenSegmentIds = React.useMemo(() => {
+        return (hiddenSegments ?? []).map(id => String(id));
+    }, [hiddenSegments]);
 
     let helpText = "";
 
@@ -65,6 +86,10 @@ const EditMapPage = (props: {
         helpText = VirtualRestrictionEditHelp;
     } else if (props.mode === "annotations") {
         helpText = MapAnnotationsHelp;
+    } else if (props.mode === "structure_edit") {
+        helpText = "View and edit walls and doors detected by the robot's sensors. Changes are written back to the firmware. This feature is experimental and write formats are not yet verified on all models.";
+    } else if (props.mode === "stain_markers") {
+        helpText = StainMarkerEditHelp;
     }
 
     if (mapLoadError) {
@@ -112,6 +137,8 @@ const EditMapPage = (props: {
         helpText={helpText}
         robotStatus={robotStatus}
         enqueueSnackbar={enqueueSnackbar}
+        segmentTypeLabels={segmentTypeLabels}
+        hiddenSegmentIds={props.mode === "segments" ? hiddenSegmentIds : undefined}
 
         supportedCapabilities={{
             [Capability.CombinedVirtualRestrictions]: combinedVirtualRestrictionsCapabilitySupported,
@@ -119,7 +146,11 @@ const EditMapPage = (props: {
             [Capability.MapSegmentEdit]: mapSegmentEditCapabilitySupported,
             [Capability.MapSegmentRename]: mapSegmentRenameCapabilitySupported,
             [Capability.MapSegmentMaterialControl]: mapSegmentMaterialControlCapabilitySupported,
-            [Capability.MapAnnotations]: mapAnnotationsCapabilitySupported
+            [Capability.MapAnnotations]: mapAnnotationsCapabilitySupported,
+            [Capability.MapFurniture]: mapFurnitureCapabilitySupported,
+            [Capability.MapStainMarker]: mapStainMarkerCapabilitySupported,
+            [Capability.MapCarpet]: mapCarpetCapabilitySupported,
+            [Capability.MapStructureEdit]: mapStructureEditCapabilitySupported
         }}
     />;
 };

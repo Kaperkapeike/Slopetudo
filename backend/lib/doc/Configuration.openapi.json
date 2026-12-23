@@ -62,6 +62,10 @@
           "timers": {
             "type": "object"
           },
+          "cleaningTemplates": {
+            "type": "object",
+            "description": "Persisted cleaning templates. Validated by CleaningTemplatesCapability on write; kept as a free-form object here so the config load validation (ajv removeAdditional) does not strip the key."
+          },
           "logLevel": {
             "type": "string",
             "enum": [

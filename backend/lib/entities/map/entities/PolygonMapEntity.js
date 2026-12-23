@@ -25,6 +25,7 @@ PolygonMapEntity.TYPE = Object.freeze({
     CARPET: "carpet",
 
     RAMP: "ramp",
+    FURNITURE: "furniture",
 });
 
 module.exports = PolygonMapEntity;

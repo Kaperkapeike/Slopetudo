@@ -22,6 +22,9 @@ class SegmentLabelMapStructure extends MapStructure {
     private area: number;
     public name: string | undefined;
     public material: RawMapLayerMaterial | undefined;
+    public segmentType: number | undefined;
+    public index: number | undefined;
+    public typeLabel: string | undefined;
     private scaledIconSize: { width: number; height: number } = {width: 1, height: 1};
 
 
@@ -33,7 +36,10 @@ class SegmentLabelMapStructure extends MapStructure {
         active: boolean,
         area: number,
         name: string | undefined,
-        material: RawMapLayerMaterial | undefined
+        material: RawMapLayerMaterial | undefined,
+        segmentType: number | undefined,
+        index: number | undefined,
+        typeLabel: string | undefined
     ) {
         super(x0, y0);
 
@@ -43,6 +49,9 @@ class SegmentLabelMapStructure extends MapStructure {
         this.area = area;
         this.name = name;
         this.material = material;
+        this.segmentType = segmentType;
+        this.index = index;
+        this.typeLabel = typeLabel;
     }
 
     draw(ctxWrapper: Canvas2DContextTrackingWrapper, transformationMatrixToScreenSpace: DOMMatrixInit, scaleFactor: number): void {
@@ -73,7 +82,14 @@ class SegmentLabelMapStructure extends MapStructure {
         );
         ctxWrapper.restore();
 
-        if (this.topLabel) {
+        /**
+         * Label above the icon. topLabel (e.g. zone numbering) takes precedence;
+         * typeLabel shows the vendor-specific room type when the experimental
+         * room type management is enabled.
+         */
+        const aboveIconLabel = this.topLabel ?? this.typeLabel;
+
+        if (aboveIconLabel) {
             const distanceAnchorToTop = anchorY;
             const distanceAnchorToBottom = this.scaledIconSize.height - anchorY;
 
@@ -93,10 +109,10 @@ class SegmentLabelMapStructure extends MapStructure {
             ctx.strokeStyle = "rgba(18, 18, 18, 1)";
 
             ctx.lineWidth = considerHiDPI(2.5);
-            ctx.strokeText(this.topLabel, p0.x, finalY);
+            ctx.strokeText(aboveIconLabel, p0.x, finalY);
 
             ctx.lineWidth = considerHiDPI(1);
-            ctx.fillText(this.topLabel, p0.x, finalY);
+            ctx.fillText(aboveIconLabel, p0.x, finalY);
 
             ctxWrapper.restore();
         }

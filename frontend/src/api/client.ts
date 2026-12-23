@@ -9,6 +9,7 @@ import {
     AutoEmptyDockAutoEmptyIntervalPayload,
     AutoEmptyDockAutoEmptyIntervalProperties,
     Capability,
+    FirmwareSettingsCapability,
     CarpetSensorMode,
     CarpetSensorModeControlProperties,
     CarpetSensorModePayload,
@@ -27,6 +28,14 @@ import {
     ManualControlInteraction,
     ManualControlProperties,
     MapAnnotationsProperties,
+    MapCarpetProperties,
+    MapFurnitureProperties,
+    MapStructureEditProperties,
+    MapStainMarkerState,
+    DetectedWall,
+    DetectedDoor,
+    ValetudoMapSnapshot,
+    ValetudoStainMarker,
     MapSegmentationActionRequestParameters,
     MapSegmentationProperties,
     MapSegmentEditJoinRequestParameters,
@@ -34,6 +43,10 @@ import {
     MapSegmentMaterialControlProperties,
     MapSegmentMaterialControlRequestParameters,
     MapSegmentRenameRequestParameters,
+    MapSegmentTypeProperties,
+    MapSegmentTypeRequestParameters,
+    RoomCleaningSettings,
+    RoomCleaningSettingsUpdate,
     MopDockMopDryingDuration,
     MopDockMopDryingTimeControlProperties,
     MopDockMopDryingTimePayload,
@@ -73,6 +86,8 @@ import {
     ValetudoEventInteractionContext,
     ValetudoInformation,
     ValetudoMapAnnotation,
+    ValetudoMapCarpet,
+    ValetudoMapFurniture,
     ValetudoVersion,
     ValetudoWifiNetwork,
     VoicePackManagementCommand,
@@ -303,6 +318,13 @@ export const sendCleanZonesCommand = async (
     );
 };
 
+export const sendAddZoneCommand = async (parameters: ZoneActionRequestParameters): Promise<void> => {
+    await valetudoAPI.put(`/robot/capabilities/${Capability.ZoneCleaning}`, {
+        action: "add_to_active_cleaning",
+        zones: parameters.zones.map(floorObject)
+    });
+};
+
 export const fetchSegments = async (): Promise<Segment[]> => {
     return valetudoAPI
         .get<Segment[]>(`/robot/capabilities/${Capability.MapSegmentation}`)
@@ -333,6 +355,61 @@ export const sendCleanSegmentsCommand = async (
             customOrder: parameters.customOrder ?? false
         }
     );
+};
+
+/**
+ * Hide rooms/segments (firmware key "delsr", full-replace).
+ *
+ * @param {Array<string>} segmentIds - Segment IDs to hide
+ */
+export const sendHideSegmentsCommand = async (segmentIds: Array<string>): Promise<void> => {
+    await valetudoAPI.put(
+        `/robot/capabilities/${Capability.MapSegmentation}`,
+        {
+            action: "hide_segments",
+            segment_ids: segmentIds
+        }
+    );
+};
+
+/**
+ * Show previously hidden rooms/segments again.
+ *
+ * @param {Array<string>} segmentIds - Segment IDs to show
+ */
+export const sendShowSegmentsCommand = async (segmentIds: Array<string>): Promise<void> => {
+    await valetudoAPI.put(
+        `/robot/capabilities/${Capability.MapSegmentation}`,
+        {
+            action: "show_segments",
+            segment_ids: segmentIds
+        }
+    );
+};
+
+/**
+ * Show all segments (clear the complete hidden list).
+ */
+export const sendShowAllSegmentsCommand = async (): Promise<void> => {
+    await valetudoAPI.put(
+        `/robot/capabilities/${Capability.MapSegmentation}`,
+        {
+            action: "show_all_segments"
+        }
+    );
+};
+
+/**
+ * Read the currently hidden segment IDs.
+ */
+export const fetchHiddenSegments = async (): Promise<Array<number>> => {
+    return valetudoAPI
+        .get<{hidden_segments: Array<number>}>(
+            `/robot/capabilities/${Capability.MapSegmentation}/hidden`
+        )
+        .then(({data}) => {
+            return data.hidden_segments;
+        });
 };
 
 export const sendJoinSegmentsCommand = async (
@@ -371,6 +448,41 @@ export const sendRenameSegmentCommand = async (
             action: "rename_segment",
             segment_id: parameters.segment_id,
             name: parameters.name
+        }
+    );
+};
+
+export const fetchMapSegmentTypeProperties = async (): Promise<MapSegmentTypeProperties> => {
+    return valetudoAPI
+        .get<MapSegmentTypeProperties>(
+            `/robot/capabilities/${Capability.MapSegmentType}/properties`
+        )
+        .then(({data}) => {
+            return data;
+        });
+};
+
+export const fetchRoomCleaningSettings = async (segmentId?: string): Promise<RoomCleaningSettings | null> => {
+    const room = segmentId ? "/" + encodeURIComponent(segmentId) : "";
+    const response = await valetudoAPI.get<RoomCleaningSettings | null>(
+        `/robot/capabilities/${Capability.MapSegmentType}/profile${room}`
+    );
+    return response.data;
+};
+
+export const sendRoomCleaningSettingsUpdate = async (update: RoomCleaningSettingsUpdate): Promise<void> => {
+    await valetudoAPI.put(`/robot/capabilities/${Capability.MapSegmentType}`, update);
+};
+
+export const sendSetSegmentTypeCommand = async (
+    parameters: MapSegmentTypeRequestParameters
+): Promise<void> => {
+    await valetudoAPI.put(
+        `/robot/capabilities/${Capability.MapSegmentType}`,
+        {
+            action: "set_segment_type",
+            segment_id: parameters.segment_id,
+            type: parameters.type
         }
     );
 };
@@ -1047,17 +1159,17 @@ export const fetchTotalStatisticsProperties = async (): Promise<StatisticsProper
         });
 };
 
-export const fetchQuirks = async (): Promise<Array<Quirk>> => {
+export const fetchQuirks = async (capability: FirmwareSettingsCapability = Capability.Quirks): Promise<Array<Quirk>> => {
     return valetudoAPI
-        .get<Array<Quirk>>(`/robot/capabilities/${Capability.Quirks}`)
+        .get<Array<Quirk>>(`/robot/capabilities/${capability}`)
         .then(({ data }) => {
             return data;
         });
 };
 
-export const sendSetQuirkValueCommand = async (command: SetQuirkValueCommand): Promise<void> => {
+export const sendSetQuirkValueCommand = async (command: SetQuirkValueCommand, capability: FirmwareSettingsCapability = Capability.Quirks): Promise<void> => {
     await valetudoAPI.put(
-        `/robot/capabilities/${Capability.Quirks}`,
+        `/robot/capabilities/${capability}`,
         {
             "id": command.id,
             "value": command.value
@@ -1326,6 +1438,100 @@ export const sendMapAnnotationsUpdate = async (
     );
 };
 
+export const fetchMapFurnitureProperties = async (): Promise<MapFurnitureProperties> => {
+    return valetudoAPI
+        .get<MapFurnitureProperties>(
+            `/robot/capabilities/${Capability.MapFurniture}/properties`
+        )
+        .then(({data}) => {
+            return data;
+        });
+};
+
+export const sendMapFurnitureUpdate = async (
+    furniture: Array<ValetudoMapFurniture>
+): Promise<void> => {
+    await valetudoAPI.put(
+        `/robot/capabilities/${Capability.MapFurniture}`,
+        furniture
+    );
+};
+
+export const fetchMapCarpetProperties = async (): Promise<MapCarpetProperties> => {
+    return valetudoAPI
+        .get<MapCarpetProperties>(
+            `/robot/capabilities/${Capability.MapCarpet}/properties`
+        )
+        .then(({data}) => {
+            return data;
+        });
+};
+
+export const sendMapCarpetUpdate = async (
+    carpets: Array<ValetudoMapCarpet>
+): Promise<void> => {
+    await valetudoAPI.put(
+        `/robot/capabilities/${Capability.MapCarpet}`,
+        carpets
+    );
+};
+
+export const fetchMapStructureEditProperties = async (): Promise<MapStructureEditProperties> => {
+    return valetudoAPI
+        .get<MapStructureEditProperties>(
+            `/robot/capabilities/${Capability.MapStructureEdit}/properties`
+        )
+        .then(({data}) => {
+            return data;
+        });
+};
+
+export const sendMapStructureEditWallsUpdate = async (
+    walls: Array<DetectedWall>
+): Promise<void> => {
+    await valetudoAPI.put(
+        `/robot/capabilities/${Capability.MapStructureEdit}/walls`,
+        walls
+    );
+};
+
+export const sendMapStructureEditDoorsUpdate = async (
+    doors: Array<DetectedDoor>
+): Promise<void> => {
+    await valetudoAPI.put(
+        `/robot/capabilities/${Capability.MapStructureEdit}/doors`,
+        doors
+    );
+};
+
+export const fetchMapSnapshots = async (): Promise<Array<ValetudoMapSnapshot>> => {
+    return valetudoAPI
+        .get<Array<ValetudoMapSnapshot>>(
+            `/robot/capabilities/${Capability.MapSnapshot}`
+        )
+        .then(({data}) => {
+            return data;
+        });
+};
+
+export const createMapSnapshot = async (): Promise<ValetudoMapSnapshot> => {
+    return valetudoAPI
+        .put<ValetudoMapSnapshot>(
+            `/robot/capabilities/${Capability.MapSnapshot}`,
+            {action: "create"}
+        )
+        .then(({data}) => {
+            return data;
+        });
+};
+
+export const restoreMapSnapshot = async (id: string): Promise<void> => {
+    await valetudoAPI.put(
+        `/robot/capabilities/${Capability.MapSnapshot}`,
+        {action: "restore", id: id}
+    );
+};
+
 export const fetchFloorMaterialDirectionAwareNavigationControlState = async (): Promise<SimpleToggleState> => {
     return valetudoAPI
         .get<SimpleToggleState>(`/robot/capabilities/${Capability.FloorMaterialDirectionAwareNavigationControl}`)
@@ -1420,4 +1626,63 @@ export const fetchAutoEmptyDockAutoEmptyDurationControlProperties = async (): Pr
         .then(({data}) => {
             return data;
         });
+};
+
+import {PixelEditsRequest, PixelFramesResponse} from "./types";
+
+export const fetchMapPixelEditFrames = async (): Promise<PixelFramesResponse> => {
+    return valetudoAPI.get<PixelFramesResponse>(
+        `/robot/capabilities/${Capability.MapPixelEdit}/frames`
+    ).then(({data}) => {
+        return data;
+    });
+};
+
+export const sendMapPixelEdits = async (edits: PixelEditsRequest): Promise<void> => {
+    await valetudoAPI.put(
+        `/robot/capabilities/${Capability.MapPixelEdit}/pixels`,
+        edits
+    );
+};
+
+// --- Stain marker simulation, additive block ---
+export const fetchMapStainMarkerState = async (): Promise<MapStainMarkerState> => {
+    return valetudoAPI
+        .get<MapStainMarkerState>(
+            `/robot/capabilities/${Capability.MapStainMarker}`
+        )
+        .then(({data}) => {
+            return data;
+        });
+};
+
+export const sendMapStainMarkerUpdate = async (
+    markers: Array<ValetudoStainMarker>
+): Promise<void> => {
+    await valetudoAPI.put(
+        `/robot/capabilities/${Capability.MapStainMarker}`,
+        markers
+    );
+};
+
+// --- Cleaning templates, additive block ---
+import {CleaningTemplatesAction, CleaningTemplatesState} from "./types";
+
+export const fetchCleaningTemplatesState = async (): Promise<CleaningTemplatesState> => {
+    return valetudoAPI
+        .get<CleaningTemplatesState>(
+            `/robot/capabilities/${Capability.CleaningTemplates}`
+        )
+        .then(({data}) => {
+            return data;
+        });
+};
+
+export const sendCleaningTemplatesAction = async (
+    command: CleaningTemplatesAction
+): Promise<void> => {
+    await valetudoAPI.put(
+        `/robot/capabilities/${Capability.CleaningTemplates}`,
+        command
+    );
 };

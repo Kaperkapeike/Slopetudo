@@ -24,6 +24,19 @@ export interface MapProps {
     rawMap: RawMapData;
     paletteMode: PaletteMode;
     trackSegmentSelectionOrder?: boolean;
+    /**
+     * Optional mapping of vendor-specific segment type codes to display labels.
+     * When provided, segment labels show the room type above the marker icon.
+     * Undefined hides the type labels (e.g. experimental feature disabled).
+     */
+    segmentTypeLabels?: Record<number, string>;
+    /**
+     * IDs of hidden (ausgeblendet) segments.
+     * Not rendered at all and excluded from the segment lookup;
+     * re-showing happens via the hidden list in the segments editor.
+     * Only provided in the segments editor mode.
+     */
+    hiddenSegmentIds?: Array<string>;
 }
 
 export interface MapState {
@@ -132,6 +145,8 @@ abstract class BaseMap<P, S> extends React.Component<P & MapProps, S & MapState 
         this.canvas.height = considerHiDPI(this.canvas.clientHeight);
         this.canvas.width = considerHiDPI(this.canvas.clientWidth);
 
+        this.mapLayerManager.setHiddenSegmentIds(this.props.hiddenSegmentIds ?? []);
+
         this.ctxWrapper = new Canvas2DContextTrackingWrapper(this.canvas.getContext("2d")!);
 
         this.registerCanvasInteractionHandlers();
@@ -183,6 +198,10 @@ abstract class BaseMap<P, S> extends React.Component<P & MapProps, S & MapState 
     }
 
     componentDidUpdate(prevProps: Readonly<MapProps>, prevState: Readonly<MapState>): void {
+        if (prevProps.hiddenSegmentIds !== this.props.hiddenSegmentIds) {
+            this.mapLayerManager.setHiddenSegmentIds(this.props.hiddenSegmentIds ?? []);
+        }
+
         if (prevProps.rawMap.metaData.nonce !== this.props.rawMap.metaData.nonce) {
             this.onMapUpdate();
 
@@ -199,7 +218,11 @@ abstract class BaseMap<P, S> extends React.Component<P & MapProps, S & MapState 
             } else {
                 this.updateInternalDrawableState();
             }
-        } else if (this.props.paletteMode !== prevProps.paletteMode) {
+        } else if (
+            this.props.paletteMode !== prevProps.paletteMode ||
+            this.props.segmentTypeLabels !== prevProps.segmentTypeLabels ||
+            prevProps.hiddenSegmentIds !== this.props.hiddenSegmentIds
+        ) {
             this.updateInternalDrawableState();
         }
     }
@@ -257,7 +280,7 @@ abstract class BaseMap<P, S> extends React.Component<P & MapProps, S & MapState 
 
         this.drawableComponents.push(pathsImage);
 
-        this.structureManager.updateMapStructuresFromMapData(this.props.rawMap);
+        this.structureManager.updateMapStructuresFromMapData(this.props.rawMap, this.props.segmentTypeLabels);
 
         this.updateState();
 

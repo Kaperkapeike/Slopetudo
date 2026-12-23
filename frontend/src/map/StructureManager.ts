@@ -14,13 +14,16 @@ import {PointCoordinates} from "./utils/types";
 import ObstacleMapStructure from "./structures/map_structures/ObstacleMapStructure";
 import CarpetMapStructure from "./structures/map_structures/CarpetMapStructure";
 import ThresholdMapStructure from "./structures/map_structures/ThresholdMapStructure";
+import ThresholdUnpassableMapStructure from "./structures/map_structures/ThresholdUnpassableMapStructure";
 import CurtainMapStructure from "./structures/map_structures/CurtainMapStructure";
 import RampMapStructure from "./structures/map_structures/RampMapStructure";
+import FurnitureMapStructure from "./structures/map_structures/FurnitureMapStructure";
 
 const MAP_STRUCTURES = [
     ActiveZoneMapStructure,
     CarpetMapStructure,
     ChargerLocationMapStructure,
+    FurnitureMapStructure,
     GoToTargetMapStructure,
     NoGoAreaMapStructure,
     NoMopAreaMapStructure,
@@ -30,6 +33,7 @@ const MAP_STRUCTURES = [
     SegmentLabelMapStructure,
     VirtualWallMapStructure,
     ThresholdMapStructure,
+    ThresholdUnpassableMapStructure,
     CurtainMapStructure,
 ] as const;
 type MapStructureType = typeof MAP_STRUCTURES[number]["TYPE"];
@@ -53,10 +57,10 @@ class StructureManager {
         return this.pixelSize;
     }
 
-    updateMapStructuresFromMapData(rawMap: RawMapData): void {
+    updateMapStructuresFromMapData(rawMap: RawMapData, segmentTypeLabels?: Record<number, string>): void {
         this.mapStructures = [
             ...this.buildMapStructuresFromEntityMapData(rawMap.entities),
-            ...this.buildMapStructuresFromLayerMapData(rawMap.layers)
+            ...this.buildMapStructuresFromLayerMapData(rawMap.layers, segmentTypeLabels)
         ];
 
         this.mapStructures.sort((a, b) => {
@@ -94,7 +98,7 @@ class StructureManager {
                         p0.x,
                         p0.y,
                         e.metaData.label,
-                        e.metaData.id
+                        e.metaData.id !== undefined ? String(e.metaData.id) : undefined
                     ));
                     break;
                 }
@@ -177,6 +181,16 @@ class StructureManager {
                     ));
                     break;
                 }
+                case RawMapEntityType.UnpassableThreshold: {
+                    const p0 = this.convertCMCoordinatesToPixelSpace({x: e.points[0], y: e.points[1]});
+                    const p1 = this.convertCMCoordinatesToPixelSpace({x: e.points[2], y: e.points[3]});
+
+                    mapStructures.push(new ThresholdUnpassableMapStructure(
+                        p0.x, p0.y,
+                        p1.x, p1.y
+                    ));
+                    break;
+                }
                 case RawMapEntityType.Curtain: {
                     const p0 = this.convertCMCoordinatesToPixelSpace({x: e.points[0], y: e.points[1]});
                     const p1 = this.convertCMCoordinatesToPixelSpace({x: e.points[2], y: e.points[3]});
@@ -201,13 +215,35 @@ class StructureManager {
                     ));
                     break;
                 }
+                case RawMapEntityType.Furniture: {
+                    // Furniture can be polygons with an arbitrary point count
+                    const points: Array<{x: number, y: number}> = [];
+
+                    for (let i = 0; i < e.points.length; i += 2) {
+                        const p = this.convertCMCoordinatesToPixelSpace({
+                            x: e.points[i],
+                            y: e.points[i + 1]
+                        });
+                        points.push(p);
+                    }
+
+                    const furnitureType = e.metaData?.furnitureType ?? e.metaData?.label ?? "unknown";
+                    const angle = e.metaData?.angle ?? 0;
+
+                    mapStructures.push(new FurnitureMapStructure(
+                        points,
+                        furnitureType,
+                        angle
+                    ));
+                    break;
+                }
             }
         });
 
         return mapStructures;
     }
 
-    private buildMapStructuresFromLayerMapData(layers: Array<RawMapLayer>): Array<MapStructure> {
+    private buildMapStructuresFromLayerMapData(layers: Array<RawMapLayer>, segmentTypeLabels?: Record<number, string>): Array<MapStructure> {
         const mapStructures: Array<MapStructure> = [];
         const previouslySelectedSegmentLabelsMap: Record<string, boolean | undefined> = {};
 
@@ -271,7 +307,10 @@ class StructureManager {
                         !!l.metaData.active,
                         l.metaData.area,
                         l.metaData.name,
-                        l.metaData.material
+                        l.metaData.material,
+                        l.metaData.type,
+                        l.metaData.index,
+                        l.metaData.type !== undefined ? segmentTypeLabels?.[l.metaData.type] : undefined
                     ));
 
                     break;
@@ -325,8 +364,10 @@ const TYPE_SORT_MAPPING: Record<MapStructureType, number> = {
     [VirtualWallMapStructure.TYPE]: 5,
 
     [ThresholdMapStructure.TYPE]: 6,
+    [ThresholdUnpassableMapStructure.TYPE]: 6,
     [CurtainMapStructure.TYPE]: 6,
     [RampMapStructure.TYPE]: 6,
+    [FurnitureMapStructure.TYPE]: 6,
 
     [ObstacleMapStructure.TYPE]: 7,
 

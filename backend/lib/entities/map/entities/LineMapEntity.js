@@ -22,7 +22,11 @@ LineMapEntity.TYPE = Object.freeze({
     VIRTUAL_WALL: "virtual_wall",
 
     THRESHOLD: "threshold",
+    UNPASSABLE_THRESHOLD: "unpassable_threshold",
     CURTAIN: "curtain",
+
+    DETECTED_WALL: "detected_wall",
+    DOOR: "door",
 });
 
 

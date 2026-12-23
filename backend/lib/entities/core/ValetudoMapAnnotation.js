@@ -34,6 +34,7 @@ class ValetudoMapAnnotation extends SerializableEntity {
  */
 ValetudoMapAnnotation.TYPE = Object.freeze({
     THRESHOLD: "threshold",
+    UNPASSABLE_THRESHOLD: "unpassable_threshold",
     CURTAIN: "curtain",
 
     RAMP: "ramp",

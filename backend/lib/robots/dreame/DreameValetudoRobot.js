@@ -139,6 +139,14 @@ class DreameValetudoRobot extends MiioValetudoRobot {
                 this.valetudoEventStore.raise(new PendingMapChangeValetudoEvent({}));
             }
 
+            const zoneCapability = this.capabilities.ZoneCleaningCapability;
+            if (zoneCapability && typeof zoneCapability.updateAddedZoneOnMap === "function") {
+                zoneCapability.updateAddedZoneOnMap(parsedMap);
+            }
+            const stainMarkerCapability = this.capabilities.MapStainMarkerCapability;
+            if (stainMarkerCapability && typeof stainMarkerCapability.updateSimulatedMarkersOnMap === "function") {
+                stainMarkerCapability.updateSimulatedMarkersOnMap(parsedMap);
+            }
             this.state.map = parsedMap;
 
             this.emitMapUpdated();

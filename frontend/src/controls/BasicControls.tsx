@@ -10,6 +10,7 @@ import {
 } from "@mui/material";
 import {
     BasicControlCommand,
+    Capability,
     StatusState,
     useBasicControlMutation,
     useRobotStatusQuery,
@@ -19,10 +20,13 @@ import {
     Pause as PauseIcon,
     PlayArrow as StartIcon,
     Stop as StopIcon,
+    SaveAs as SaveTemplateIcon,
     SvgIconComponent,
 } from "@mui/icons-material";
 import React from "react";
 import ConfirmationDialog from "../components/ConfirmationDialog";
+import SaveCleaningTemplateDialog from "../components/SaveCleaningTemplateDialog";
+import {useCapabilitiesSupported} from "../CapabilitiesProvider";
 import {usePendingMapAction} from "../map/BaseMap";
 
 const StartStates: StatusState["value"][] = ["idle", "docked", "paused", "error"];
@@ -35,8 +39,10 @@ interface CommandButton {
     Icon: SvgIconComponent;
 }
 
-const BasicControls = (): React.ReactElement => {
+const BasicControls = ({startDisabled = false}: {startDisabled?: boolean}): React.ReactElement => {
     const [startConfirmationDialogOpen, setStartConfirmationDialogOpen] = React.useState(false);
+    const [saveTemplateDialogOpen, setSaveTemplateDialogOpen] = React.useState(false);
+    const [cleaningTemplatesSupported] = useCapabilitiesSupported(Capability.CleaningTemplates);
     const { data: status, isPending: statusPending } = useRobotStatusQuery();
     const {
         mutate: executeBasicControlCommand,
@@ -86,7 +92,7 @@ const BasicControls = (): React.ReactElement => {
     const buttons: CommandButton[] = [
         {
             command: "start",
-            enabled: StartStates.includes(state),
+            enabled: !startDisabled && StartStates.includes(state),
             label: flag === "resumable" ? "Resume" : "Start",
             Icon: StartIcon,
         },
@@ -141,6 +147,21 @@ const BasicControls = (): React.ReactElement => {
                                     })}
                                 </ButtonGroup >
                             </Grid2>
+                            {cleaningTemplatesSupported && (
+                                <Grid2 sx={{mt: 1}}>
+                                    <Button
+                                        fullWidth
+                                        variant="outlined"
+                                        color="inherit"
+                                        startIcon={<SaveTemplateIcon/>}
+                                        onClick={() => {
+                                            setSaveTemplateDialogOpen(true);
+                                        }}
+                                    >
+                                        Save as template
+                                    </Button>
+                                </Grid2>
+                            )}
                         </Grid2>
                     </Box>
                 </Paper>
@@ -153,7 +174,9 @@ const BasicControls = (): React.ReactElement => {
                     setStartConfirmationDialogOpen(false);
                 }}
                 onAccept={() => {
-                    executeBasicControlCommand("start");
+                    if (!startDisabled) {
+                        executeBasicControlCommand("start");
+                    }
                 }}>
                 <DialogContentText>
                     You currently have a pending MapAction.
@@ -164,6 +187,14 @@ const BasicControls = (): React.ReactElement => {
                     You might instead be looking for the button on the bottom right of the map.
                 </DialogContentText>
             </ConfirmationDialog>
+            <SaveCleaningTemplateDialog
+                open={saveTemplateDialogOpen}
+                onClose={() => {
+                    setSaveTemplateDialogOpen(false);
+                }}
+                actionType="full_cleanup"
+                actionParams={{}}
+            />
         </>
     );
 };

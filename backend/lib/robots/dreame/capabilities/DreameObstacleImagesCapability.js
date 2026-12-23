@@ -30,32 +30,22 @@ class DreameObstacleImagesCapability extends ObstacleImagesCapability {
      * @returns {Promise<void>}
      */
     async enable() {
-        const res = await this.robot.miotHelper.readProperty(this.siid, this.piid);
-        const deserializedRes = DreameUtils.DESERIALIZE_AI_SETTINGS(res);
-
-        deserializedRes.obstacleImages = true;
-
-        await this.robot.miotHelper.writeProperty(
-            this.siid,
-            this.piid,
-            DreameUtils.SERIALIZE_AI_SETTINGS(deserializedRes)
-        );
+        await this.robot.miotHelper.updateAICameraSettings(this.siid, this.piid, current => {
+            const settings = DreameUtils.DESERIALIZE_AI_SETTINGS(current);
+            settings.obstacleImages = true;
+            return DreameUtils.SERIALIZE_AI_SETTINGS(settings, current);
+        });
     }
 
     /**
      * @returns {Promise<void>}
      */
     async disable() {
-        const res = await this.robot.miotHelper.readProperty(this.siid, this.piid);
-        const deserializedRes = DreameUtils.DESERIALIZE_AI_SETTINGS(res);
-
-        deserializedRes.obstacleImages = false;
-
-        await this.robot.miotHelper.writeProperty(
-            this.siid,
-            this.piid,
-            DreameUtils.SERIALIZE_AI_SETTINGS(deserializedRes)
-        );
+        await this.robot.miotHelper.updateAICameraSettings(this.siid, this.piid, current => {
+            const settings = DreameUtils.DESERIALIZE_AI_SETTINGS(current);
+            settings.obstacleImages = false;
+            return DreameUtils.SERIALIZE_AI_SETTINGS(settings, current);
+        });
     }
 
     /*

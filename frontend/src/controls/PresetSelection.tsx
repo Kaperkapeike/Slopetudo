@@ -56,6 +56,7 @@ export interface PresetSelectionProps {
     capability: Capability.FanSpeedControl | Capability.WaterUsageControl | Capability.OperationModeControl;
     label: string;
     icon: React.ReactElement;
+    disabled?: boolean;
 }
 
 const PresetSelectionControl = (props: PresetSelectionProps): React.ReactElement => {
@@ -82,12 +83,25 @@ const PresetSelectionControl = (props: PresetSelectionProps): React.ReactElement
     } = usePresetSelectionMutation(capability);
 
     const filteredPresets = React.useMemo(() => {
+        /*
+         * Defensive: if the query cache entry for the presets ever holds
+         * a truthy non-array value, the unguarded presets?.filter() below crashed this
+         * component with "u.filter is not a function" and took down the whole app.
+         * Log a breadcrumb so the trigger can be found, but never crash the render.
+         */
+        const rawPresets: unknown = presets;
+
+        if (rawPresets !== undefined && !Array.isArray(rawPresets)) {
+            // eslint-disable-next-line no-console
+            console.warn("[Issue21] PresetSelection: ignoring non-array presets query data", rawPresets);
+        }
+
         return sortPresets(
-            presets?.filter(
+            (Array.isArray(rawPresets) ? rawPresets : []).filter(
                 (x): x is Exclude<PresetSelectionState["value"], "custom"> => {
                     return x !== "custom";
                 }
-            ) ?? []
+            )
         );
     }, [presets]);
 
@@ -145,6 +159,7 @@ const PresetSelectionControl = (props: PresetSelectionProps): React.ReactElement
                     valueLabelDisplay="off"
                     onChange={onChange}
                     onChangeCommitted={onCommit}
+                    disabled={props.disabled}
                     min={0}
                     max={marks.length - 1}
                     marks={marks}
@@ -159,6 +174,7 @@ const PresetSelectionControl = (props: PresetSelectionProps): React.ReactElement
         preset,
         presetLoadError,
         presetsPending,
+        props.disabled,
         marks,
         sliderValue,
     ]);

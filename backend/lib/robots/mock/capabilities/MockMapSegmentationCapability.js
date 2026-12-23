@@ -1,19 +1,59 @@
 const MapSegmentationCapability = require("../../../core/capabilities/MapSegmentationCapability");
-const ValetudoMapSegment = require("../../../entities/core/ValetudoMapSegment");
 
 /**
+ * Mock segmentation capability.
+ *
+ * Tracks hidden segments in memory for the synthetic mock map.
+ *
  * @extends MapSegmentationCapability<import("../MockValetudoRobot")>
  */
 class MockMapSegmentationCapability extends MapSegmentationCapability {
+    constructor(options) {
+        super(options);
+
+        this._hiddenSegments = new Set();
+    }
+
     /**
      * @returns {Promise<Array<import("../../../entities/core/ValetudoMapSegment")>>}
      */
     async getSegments() {
-        return [
-            new ValetudoMapSegment({ id: "foo_id", name: "Foo"}),
-            new ValetudoMapSegment({ id: "bar_id", name: "Bar"}),
-            new ValetudoMapSegment({ id: "b774401e-4227-43bb-8fde-c166cfa7a028" })
-        ];
+        return this.robot.state.map.getSegments();
+    }
+
+    /**
+     * @param {Array<string|number>} segmentIds
+     * @returns {Promise<void>}
+     */
+    async hideSegments(segmentIds) {
+        const ids = segmentIds.map(id => parseInt(String(id))).filter(id => !isNaN(id));
+        ids.forEach(id => this._hiddenSegments.add(id));
+        this.robot.emitMapUpdated();
+    }
+
+    /**
+     * @param {Array<string|number>} segmentIds
+     * @returns {Promise<void>}
+     */
+    async showSegments(segmentIds) {
+        const ids = segmentIds.map(id => parseInt(String(id))).filter(id => !isNaN(id));
+        ids.forEach(id => this._hiddenSegments.delete(id));
+        this.robot.emitMapUpdated();
+    }
+
+    /**
+     * @returns {Promise<void>}
+     */
+    async showAllSegments() {
+        this._hiddenSegments.clear();
+        this.robot.emitMapUpdated();
+    }
+
+    /**
+     * @returns {Array<number>}
+     */
+    getHiddenSegments() {
+        return Array.from(this._hiddenSegments);
     }
 
     /**
@@ -25,24 +65,14 @@ class MockMapSegmentationCapability extends MapSegmentationCapability {
                 min: 1,
                 max: 2
             },
-            customOrderSupport: true
+            customOrderSupport: true,
+            hideShowSupported: true
         };
     }
 
-    /**
-     * Could be phrased as "cleanSegments" for vacuums or "mowSegments" for lawnmowers
-     *
-     *
-     * @param {Array<import("../../../entities/core/ValetudoMapSegment")>} segments
-     * @param {object} [options]
-     * @param {number} [options.iterations]
-     * @param {boolean} [options.customOrder]
-     * @returns {Promise<void>}
-     */
     async executeSegmentAction(segments, options) {
         await this.robot.capabilities.BasicControlCapability.start();
     }
 }
 
 module.exports = MockMapSegmentationCapability;
-

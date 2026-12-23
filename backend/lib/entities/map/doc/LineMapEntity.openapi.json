@@ -13,9 +13,11 @@
                 "type": "string",
                 "enum": [
                   "virtual_wall",
-                  
+
                   "threshold",
-                  "curtain"
+                  "curtain",
+                  "detected_wall",
+                  "door"
                 ]
               }
             }

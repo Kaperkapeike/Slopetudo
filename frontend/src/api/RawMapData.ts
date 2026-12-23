@@ -18,7 +18,34 @@ export interface RawMapEntity {
 export interface RawMapEntityMetaData {
     angle?: number;
     label?: string;
-    id?: string;
+    id?: string | number;
+    furnitureType?: string;
+    typeId?: number;
+    segmentId?: number;
+    scale?: number;
+    sizeType?: number;
+    width?: number;
+    height?: number;
+    centerX?: number;
+    centerY?: number;
+    format?: number;
+    sourceKey?: string;
+    ellipse?: boolean;
+    carpetType?: number;
+    noCarpet?: boolean;
+    roomId?: number;
+    floorType?: number;
+    wallType?: number;
+    normalX?: number;
+    normalY?: number;
+    doorId?: number;
+    neighborDoorId?: number;
+    doorType?: number;
+    doorStatus?: number;
+    simulatedStainMarker?: boolean;
+    simulated?: boolean;
+    markerTypeId?: string;
+    markerOrigin?: string;
 }
 
 export interface RawMapLayer {
@@ -45,7 +72,9 @@ export interface RawMapLayerMetaData {
     segmentId?: string;
     name?: string;
     active?: boolean;
-    material?: RawMapLayerMaterial
+    material?: RawMapLayerMaterial;
+    type?: number;
+    index?: number;
 }
 
 export enum RawMapLayerType {
@@ -78,11 +107,16 @@ export enum RawMapEntityType {
     ActiveZone = "active_zone",
     Carpet = "carpet",
     Threshold = "threshold",
+    UnpassableThreshold = "unpassable_threshold",
     Curtain = "curtain",
     Ramp = "ramp",
+    Furniture = "furniture",
+    DetectedWall = "detected_wall",
+    Door = "door",
 }
 
 export interface RawMapDataMetaData {
     version: number;
     nonce: string;
+    vendorMapId?: string;
 }

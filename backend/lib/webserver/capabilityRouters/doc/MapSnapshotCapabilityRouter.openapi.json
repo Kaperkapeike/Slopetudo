@@ -35,7 +35,8 @@
                 "action": {
                   "type": "string",
                   "enum": [
-                    "restore"
+                    "restore",
+                    "create"
                   ]
                 },
                 "id": {
@@ -48,7 +49,71 @@
       },
       "responses": {
         "200": {
-          "$ref": "#/components/responses/200"
+          "description": "Ok. Depending on the action and robot implementation, this returns a created snapshot, a restore manifest, or an empty response.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ValetudoMapSnapshot"
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "snapshotId",
+                      "mapIds",
+                      "files",
+                      "status",
+                      "firmwareReadback"
+                    ],
+                    "properties": {
+                      "snapshotId": {
+                        "type": "string"
+                      },
+                      "mapIds": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "files": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "path",
+                            "sha256"
+                          ],
+                          "properties": {
+                            "path": {
+                              "type": "string",
+                              "description": "Relative path from the snapshot root, using / as separator"
+                            },
+                            "sha256": {
+                              "type": "string",
+                              "pattern": "^[a-f0-9]{64}$"
+                            }
+                          }
+                        }
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "files_restored"
+                        ]
+                      },
+                      "firmwareReadback": {
+                        "type": "string",
+                        "enum": [
+                          "pending"
+                        ]
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
         },
         "400": {
           "$ref": "#/components/responses/400"

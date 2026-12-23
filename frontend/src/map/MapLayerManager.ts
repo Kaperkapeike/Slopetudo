@@ -22,6 +22,7 @@ export class MapLayerManager {
         idMapping: {[key: string]: string}
     };
     private selectedSegmentIds: string[];
+    private hiddenSegmentIds: string[];
 
     constructor() {
         this.width = 1;
@@ -88,6 +89,7 @@ export class MapLayerManager {
             idMapping: {}
         };
         this.selectedSegmentIds = [];
+        this.hiddenSegmentIds = [];
     }
 
     draw(data : RawMapData, paletteMode: PaletteMode): Promise<void> {
@@ -111,7 +113,8 @@ export class MapLayerManager {
                         mapLayers: data.metaData.nonce !== this.mapLayerManagerWorkerLastNonce ? data.layers : undefined,
                         pixelSize: data.pixelSize,
                         paletteMode: paletteMode,
-                        selectedSegmentIds: this.selectedSegmentIds
+                        selectedSegmentIds: this.selectedSegmentIds,
+                        hiddenSegmentIds: this.hiddenSegmentIds
                     });
 
                     this.mapLayerManagerWorkerLastNonce = data.metaData.nonce;
@@ -130,7 +133,8 @@ export class MapLayerManager {
                         data.layers,
                         data.pixelSize,
                         paletteMode,
-                        this.selectedSegmentIds
+                        this.selectedSegmentIds,
+                        this.hiddenSegmentIds
                     );
 
                     this.segmentLookupInfo = {
@@ -186,6 +190,10 @@ export class MapLayerManager {
 
     setSelectedSegmentIds(selectedSegmentIds: string[]) {
         this.selectedSegmentIds = selectedSegmentIds;
+    }
+
+    setHiddenSegmentIds(hiddenSegmentIds: string[]) {
+        this.hiddenSegmentIds = hiddenSegmentIds;
     }
 
     getCanvas(): HTMLCanvasElement {

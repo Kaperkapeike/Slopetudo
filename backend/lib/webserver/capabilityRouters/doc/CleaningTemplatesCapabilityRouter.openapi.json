@@ -1,0 +1,85 @@
+{
+  "/api/v2/robot/capabilities/CleaningTemplatesCapability": {
+    "get": {
+      "tags": [
+        "CleaningTemplatesCapability"
+      ],
+      "summary": "Get cleaning templates and live properties",
+      "responses": {
+        "200": {
+          "description": "Ok",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "templates": {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    }
+                  },
+                  "properties": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "put": {
+      "tags": [
+        "CleaningTemplatesCapability"
+      ],
+      "summary": "Manage and execute cleaning templates",
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "action": {
+                  "type": "string",
+                  "enum": [
+                    "save",
+                    "rename",
+                    "delete",
+                    "execute"
+                  ]
+                },
+                "id": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "template": {
+                  "type": "object"
+                }
+              },
+              "required": [
+                "action"
+              ]
+            }
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "description": "Ok. save and rename return the stored template as JSON."
+        },
+        "400": {
+          "description": "Invalid request or template"
+        },
+        "404": {
+          "description": "No template with the given id"
+        },
+        "409": {
+          "description": "Robot is busy or the map/references do not match the template"
+        }
+      }
+    }
+  }
+}

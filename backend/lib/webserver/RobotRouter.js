@@ -1,4 +1,5 @@
 const express = require("express");
+const fs = require("fs");
 
 
 const ValetudoRobot = require("../core/ValetudoRobot");
@@ -60,6 +61,18 @@ class RobotRouter {
 
         this.router.get("/state/map", async (req, res) => {
             try {
+                // Use robot's map if available, otherwise fall back to imported map
+                if (this.robot.state.map && !this.robot.state.map.metaData?.defaultMap) {
+                    res.json(this.robot.state.map);
+                    return;
+                }
+                // Check for imported map file (for testing/development)
+                const importedMapPath = "/tmp/imported_map.json";
+                if (fs.existsSync(importedMapPath)) {
+                    const importedMap = JSON.parse(fs.readFileSync(importedMapPath, "utf8"));
+                    res.json(importedMap);
+                    return;
+                }
                 res.json(this.robot.state.map);
             } catch (err) {
                 res.status(500).send(err.toString());

@@ -3,6 +3,8 @@ import {
     StatusState,
     useCombinedVirtualRestrictionsMutation,
     useCombinedVirtualRestrictionsPropertiesQuery,
+    useMapCarpetMutation,
+    useMapCarpetPropertiesQuery,
     ValetudoRestrictedZone,
     ValetudoRestrictedZoneType
 } from "../../../api";
@@ -14,6 +16,8 @@ import VirtualWallClientStructure from "../../structures/client_structures/Virtu
 import NoGoAreaClientStructure from "../../structures/client_structures/NoGoAreaClientStructure";
 import NoMopAreaClientStructure from "../../structures/client_structures/NoMopAreaClientStructure";
 import RestrictedZoneClientStructure from "../../structures/client_structures/RestrictedZoneClientStructure";
+import CarpetClientStructure from "../../structures/client_structures/CarpetClientStructure";
+import {carpetClientStructuresToValetudo} from "../../utils/structureConversions";
 import {PointCoordinates} from "../../utils/types";
 import {
     Save as SaveIcon,
@@ -41,6 +45,12 @@ interface VirtualRestrictionActionsProperties {
     onSave(): void;
     onRefresh(): void;
     onClear(): void;
+
+    // Slopetudo addition: carpet editing is integrated into this
+    // editor. The carpet properties are only provided when the robot supports
+    // the MapCarpet capability; everything below stays invisible otherwise.
+    carpetItems?: Array<CarpetClientStructure>,
+    onAddCarpet?: (shape: "rectangle" | "ellipse") => void,
 }
 
 const VirtualRestrictionActions = (
@@ -77,7 +87,23 @@ const VirtualRestrictionActions = (
     } = useCombinedVirtualRestrictionsMutation({
         onSuccess: onSave,
     });
+
+    // Slopetudo addition: carpets are saved together with the
+    // restrictions. The mutation is registered unconditionally, but only
+    // used when carpet editing is active (carpetItems provided).
+    const {
+        mutate: saveCarpets,
+        isPending: carpetsSaving
+    } = useMapCarpetMutation({
+        onSuccess: onSave,
+    });
+
+    const {
+        data: mapCarpetProperties
+    } = useMapCarpetPropertiesQuery(props.carpetItems !== undefined);
+
     const canEdit = props.robotStatus.value === "docked";
+    const saving = restrictionsSaving || carpetsSaving;
 
     const handleSaveClick = React.useCallback(() => {
         if (!canEdit) {
@@ -132,7 +158,13 @@ const VirtualRestrictionActions = (
             }),
             restrictedZones: restrictedZones
         });
-    }, [canEdit, saveRestrictions, virtualWalls, noGoAreas, noMopAreas, convertPixelCoordinatesToCMSpace]);
+
+        // Slopetudo addition: full-replace semantics, ALWAYS send,
+        // even an empty array — deleting the last carpet must persist.
+        if (props.carpetItems !== undefined && props.onAddCarpet !== undefined) {
+            saveCarpets(carpetClientStructuresToValetudo(props.carpetItems, convertPixelCoordinatesToCMSpace));
+        }
+    }, [canEdit, saveRestrictions, virtualWalls, noGoAreas, noMopAreas, convertPixelCoordinatesToCMSpace, saveCarpets, props.carpetItems, props.onAddCarpet]);
 
     if (combinedVirtualRestrictionsPropertiesLoadError) {
         return (
@@ -177,7 +209,7 @@ const VirtualRestrictionActions = (
 
                 <Grid2>
                     <ActionButton
-                        disabled={restrictionsSaving}
+                        disabled={saving}
                         color="inherit"
                         size="medium"
                         variant="extended"
@@ -185,7 +217,7 @@ const VirtualRestrictionActions = (
                     >
                         <SaveIcon style={{marginRight: "0.25rem", marginLeft: "-0.25rem"}}/>
                         Save
-                        {restrictionsSaving && (
+                        {saving && (
                             <CircularProgress
                                 color="inherit"
                                 size={18}
@@ -201,7 +233,7 @@ const VirtualRestrictionActions = (
                 <MapActionsCombinedActionsMenuPopoverButton
                     icon={<AddIcon/>}
                     label="Add"
-                    disabled={restrictionsSaving}
+                    disabled={saving}
                 >
                     {(close) => (
                         <>
@@ -247,6 +279,39 @@ const VirtualRestrictionActions = (
                                     No-Mop ({noMopAreas.length})
                                 </ActionButton>
                             }
+                            {
+                                /* Slopetudo addition: carpets inside this editor */
+                                props.carpetItems !== undefined && props.onAddCarpet !== undefined &&
+                                (mapCarpetProperties?.supportedShapes ?? []).includes("rectangle") &&
+                                <ActionButton
+                                    color="inherit"
+                                    size="medium"
+                                    variant="extended"
+                                    onClick={() => {
+                                        props.onAddCarpet!("rectangle");
+                                        close();
+                                    }}
+                                >
+                                    <AddIcon style={{marginRight: "0.25rem", marginLeft: "-0.25rem"}}/>
+                                    Carpet ({props.carpetItems.length})
+                                </ActionButton>
+                            }
+                            {
+                                props.carpetItems !== undefined && props.onAddCarpet !== undefined &&
+                                (mapCarpetProperties?.supportedShapes ?? []).includes("ellipse") &&
+                                <ActionButton
+                                    color="inherit"
+                                    size="medium"
+                                    variant="extended"
+                                    onClick={() => {
+                                        props.onAddCarpet!("ellipse");
+                                        close();
+                                    }}
+                                >
+                                    <AddIcon style={{marginRight: "0.25rem", marginLeft: "-0.25rem"}}/>
+                                    Round Carpet
+                                </ActionButton>
+                            }
                         </>
                     )}
                 </MapActionsCombinedActionsMenuPopoverButton>
@@ -258,7 +323,12 @@ const VirtualRestrictionActions = (
                     <ActionButton
                         color="inherit"
                         size="medium"
-                        disabled={noGoAreas.length === 0 && noMopAreas.length === 0 && virtualWalls.length === 0}
+                        disabled={
+                            noGoAreas.length === 0 &&
+                            noMopAreas.length === 0 &&
+                            virtualWalls.length === 0 &&
+                            (props.carpetItems === undefined || props.carpetItems.length === 0)
+                        }
                         variant="extended"
                         onClick={onClear}
                     >

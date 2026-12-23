@@ -3,12 +3,19 @@ import {
     MapSegmentMaterial,
     RawMapLayerMaterial,
     StatusState,
+    useHideSegmentsMutation,
+    useHiddenSegmentsQuery,
     useJoinSegmentsMutation,
+    useMapSegmentationPropertiesQuery,
     useMapSegmentMaterialControlPropertiesQuery,
+    useQuirksQuery,
     useRenameSegmentMutation,
     useSetSegmentMaterialMutation,
+    useShowAllSegmentsMutation,
+    useShowSegmentsMutation,
     useSplitSegmentMutation
 } from "../../../api";
+import {useCapabilitiesSupported} from "../../../CapabilitiesProvider";
 import React from "react";
 import {
     Button,
@@ -27,13 +34,17 @@ import {
     Typography
 } from "@mui/material";
 import {ActionButton} from "../../Styled";
+import RoomSettingsOverview from "./RoomSettingsOverview";
 import CuttingLineClientStructure from "../../structures/client_structures/CuttingLineClientStructure";
 import {PointCoordinates} from "../../utils/types";
 import {
+    Category as CategoryIcon,
     Clear as ClearIcon,
     ContentCut as SplitIcon,
     Dashboard as MaterialIcon,
     JoinFull as JoinIcon,
+    Visibility as VisibilityIcon,
+    VisibilityOff as VisibilityOffIcon,
 } from "@mui/icons-material";
 import {AddCuttingLineIcon, RenameIcon} from "../../../components/CustomIcons";
 
@@ -185,8 +196,10 @@ const SegmentMaterialDialog = (props: SegmentMaterialDialogProps) => {
 interface SegmentActionsProperties {
     robotStatus: StatusState,
     selectedSegmentIds: string[];
+    vendorMapId?: string;
     segmentNames: Record<string, string>;
     segmentMaterials: Record<string, RawMapLayerMaterial>;
+    segmentTypes: Record<string, number | undefined>;
     cuttingLine: CuttingLineClientStructure | undefined,
 
     convertPixelCoordinatesToCMSpace(coordinates: PointCoordinates): PointCoordinates
@@ -209,6 +222,7 @@ const SegmentActions = (
         selectedSegmentIds,
         segmentNames,
         segmentMaterials,
+        segmentTypes,
         cuttingLine,
         convertPixelCoordinatesToCMSpace,
         supportedCapabilities,
@@ -218,6 +232,12 @@ const SegmentActions = (
 
     const [renameDialogOpen, setRenameDialogOpen] = React.useState(false);
     const [materialDialogOpen, setMaterialDialogOpen] = React.useState(false);
+    const [settingsRoom, setSettingsRoom] = React.useState<string | null>(null);
+
+    const [mapSegmentTypeCapabilitySupported] = useCapabilitiesSupported(Capability.MapSegmentType);
+    const {data: experimentalQuirks} = useQuirksQuery(Capability.ExperimentalSettings);
+    const roomTypeManagementEnabled = experimentalQuirks?.find(quirk => quirk.id === "room-type-management")?.value === "on";
+    const roomTypeEditingAvailable = roomTypeManagementEnabled && mapSegmentTypeCapabilitySupported;
 
     const {
         mutate: joinSegments,
@@ -244,7 +264,52 @@ const SegmentActions = (
         onSuccess: onClear,
     });
 
+    /*
+     * hide/show rooms.
+     * hideShowSupported is gated behind the experimental
+     * "map structure editing" toggle on the backend.
+     */
+    const {data: segmentationProperties} = useMapSegmentationPropertiesQuery();
+    const hideShowSupported = segmentationProperties?.hideShowSupported ?? false;
+
+    const {data: hiddenSegments} = useHiddenSegmentsQuery(hideShowSupported);
+
+    const {
+        mutate: hideSegments,
+        isPending: hideSegmentsExecuting
+    } = useHideSegmentsMutation({
+        onSuccess: onClear,
+    });
+    const {
+        mutate: showSegments,
+        isPending: showSegmentsExecuting
+    } = useShowSegmentsMutation({
+        onSuccess: onClear,
+    });
+    const {
+        mutate: showAllSegments,
+        isPending: showAllSegmentsExecuting
+    } = useShowAllSegmentsMutation({
+        onSuccess: onClear,
+    });
+
     const canEdit = props.robotStatus.value === "docked";
+
+    const handleHideClick = React.useCallback(() => {
+        if (!canEdit || !hideShowSupported || selectedSegmentIds.length === 0) {
+            return;
+        }
+
+        hideSegments(selectedSegmentIds);
+    }, [canEdit, hideShowSupported, hideSegments, selectedSegmentIds]);
+
+    const handleShowClick = React.useCallback((segmentId: string) => {
+        if (!canEdit || !hideShowSupported) {
+            return;
+        }
+
+        showSegments([segmentId]);
+    }, [canEdit, hideShowSupported, showSegments]);
 
     const handleSplitClick = React.useCallback(() => {
         if (!canEdit || !cuttingLine || selectedSegmentIds.length !== 1) {
@@ -296,7 +361,6 @@ const SegmentActions = (
             material: material
         });
     }, [canEdit, setSegmentMaterial, selectedSegmentIds]);
-
 
     return (
         <Grid2 container spacing={1} direction="row-reverse" flexWrap="wrap-reverse">
@@ -351,7 +415,7 @@ const SegmentActions = (
                 </Grid2>
             }
             {
-                supportedCapabilities[Capability.MapSegmentRename] &&
+                supportedCapabilities[Capability.MapSegmentRename] && !roomTypeEditingAvailable &&
                 selectedSegmentIds.length === 1 &&
                 cuttingLine === undefined &&
 
@@ -405,6 +469,25 @@ const SegmentActions = (
                 </Grid2>
             }
             {
+                roomTypeEditingAvailable &&
+                selectedSegmentIds.length === 1 &&
+                cuttingLine === undefined &&
+
+                <Grid2>
+                    <ActionButton
+                        color="inherit"
+                        size="medium"
+                        variant="extended"
+                        onClick={() => {
+                            setSettingsRoom(selectedSegmentIds[0]);
+                        }}
+                    >
+                        <CategoryIcon style={{marginRight: "0.25rem", marginLeft: "-0.25rem"}}/>
+                        Room Settings
+                    </ActionButton>
+                </Grid2>
+            }
+            {
                 supportedCapabilities[Capability.MapSegmentEdit] &&
                 selectedSegmentIds.length === 1 &&
                 cuttingLine === undefined &&
@@ -420,6 +503,72 @@ const SegmentActions = (
                         <AddCuttingLineIcon style={{marginRight: "0.25rem", marginLeft: "-0.25rem"}}/>
                         Cutting Line
                     </ActionButton>
+                </Grid2>
+            }
+            {
+                hideShowSupported &&
+                canEdit &&
+                selectedSegmentIds.length > 0 &&
+                cuttingLine === undefined &&
+
+                <Grid2>
+                    <ActionButton
+                        disabled={hideSegmentsExecuting || !canEdit}
+                        color="inherit"
+                        size="medium"
+                        variant="extended"
+                        onClick={handleHideClick}
+                    >
+                        <VisibilityOffIcon style={{marginRight: "0.25rem", marginLeft: "-0.25rem"}}/>
+                        Hide
+                        {hideSegmentsExecuting && (
+                            <CircularProgress color="inherit" size={18} style={{marginLeft: 10}}/>
+                        )}
+                    </ActionButton>
+                </Grid2>
+            }
+            {
+                hideShowSupported &&
+                canEdit &&
+                hiddenSegments !== undefined &&
+                hiddenSegments.length > 0 &&
+
+                <Grid2 container spacing={1} alignItems="center" style={{width: "100%"}}>
+                    <Grid2>
+                        <Typography variant="caption" color="textSecondary">
+                            Hidden:
+                        </Typography>
+                    </Grid2>
+                    {
+                        hiddenSegments.map(id => {
+                            const sid = String(id);
+
+                            return (
+                                <Grid2 key={sid}>
+                                    <Button
+                                        size="small"
+                                        variant="outlined"
+                                        color="inherit"
+                                        disabled={showSegmentsExecuting || showAllSegmentsExecuting}
+                                        onClick={() => handleShowClick(sid)}
+                                        startIcon={<VisibilityIcon/>}
+                                    >
+                                        {segmentNames[sid] ?? sid}
+                                    </Button>
+                                </Grid2>
+                            );
+                        })
+                    }
+                    <Grid2>
+                        <Button
+                            size="small"
+                            color="inherit"
+                            disabled={showSegmentsExecuting || showAllSegmentsExecuting}
+                            onClick={() => showAllSegments()}
+                        >
+                            Show all
+                        </Button>
+                    </Grid2>
                 </Grid2>
             }
             {
@@ -477,6 +626,14 @@ const SegmentActions = (
                     currentMaterial={segmentMaterials[selectedSegmentIds[0]] as unknown as MapSegmentMaterial ?? MapSegmentMaterial.Generic}
                     onSubmit={handleSetMaterial}
                 />
+            }
+
+            {
+                roomTypeEditingAvailable && <Grid2 size={12}>
+                    <RoomSettingsOverview key={props.vendorMapId} names={segmentNames} types={segmentTypes}
+                        room={settingsRoom && Object.hasOwn(segmentNames, settingsRoom) ? settingsRoom : null}
+                        onOpen={setSettingsRoom} onClose={() => setSettingsRoom(null)} canEdit={canEdit}/>
+                </Grid2>
             }
         </Grid2>
     );

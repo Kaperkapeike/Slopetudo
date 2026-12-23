@@ -1,17 +1,24 @@
 import {Capability, useCleanSegmentsMutation, useMapSegmentationPropertiesQuery, useRobotStatusQuery} from "../../../api";
+import {useCapabilitiesSupported} from "../../../CapabilitiesProvider";
 import React from "react";
 import {Box, Button, CircularProgress, Container, Grid2, Typography} from "@mui/material";
 import {ActionButton} from "../../Styled";
 import IntegrationHelpDialog from "../../../components/IntegrationHelpDialog";
+import SaveCleaningTemplateDialog from "../../../components/SaveCleaningTemplateDialog";
 import {useLongPress} from "use-long-press";
 import {IterationsIcon} from "../../../assets/icon_components/IterationsIcon";
 import {
     Clear as ClearIcon,
-    PlayArrow as GoIcon
+    PlayArrow as GoIcon,
+    SaveAs as SaveTemplateIcon,
+    Check as ApplyIcon
 } from "@mui/icons-material";
 
 interface SegmentActionsProperties {
     segments: string[];
+    adjustmentActive?: boolean;
+    onApplyAdjustment?: () => void;
+    onCancelAdjustment?: () => void;
 
     onClear(): void;
 }
@@ -19,10 +26,12 @@ interface SegmentActionsProperties {
 const SegmentActions = (
     props: SegmentActionsProperties
 ): React.ReactElement => {
-    const {segments, onClear} = props;
+    const {segments, onClear, adjustmentActive = false, onApplyAdjustment, onCancelAdjustment} = props;
     const [iterationCount, setIterationCount] = React.useState(1);
     const [integrationHelpDialogOpen, setIntegrationHelpDialogOpen] = React.useState(false);
     const [integrationHelpDialogPayload, setIntegrationHelpDialogPayload] = React.useState("");
+    const [saveTemplateDialogOpen, setSaveTemplateDialogOpen] = React.useState(false);
+    const [cleaningTemplatesSupported] = useCapabilitiesSupported(Capability.CleaningTemplates);
 
 
     const {
@@ -125,6 +134,39 @@ const SegmentActions = (
     return (
         <>
             <Grid2 container spacing={1} direction="row-reverse" flexWrap="wrap-reverse">
+                {adjustmentActive &&
+                    <Grid2>
+                        <Button
+                            variant="contained"
+                            color="primary"
+                            size="medium"
+                            disabled={!didSelectSegments}
+                            onClick={() => {
+                                onApplyAdjustment?.();
+                            }}
+                            startIcon={<ApplyIcon/>}
+                            sx={{pointerEvents: "auto"}}
+                        >
+                            Apply selection
+                        </Button>
+                    </Grid2>
+                }
+                {adjustmentActive &&
+                    <Grid2>
+                        <ActionButton
+                            color="inherit"
+                            size="medium"
+                            variant="extended"
+                            onClick={() => {
+                                onCancelAdjustment?.();
+                            }}
+                        >
+                            <ClearIcon style={{marginRight: "0.25rem", marginLeft: "-0.25rem"}}/>
+                            Cancel
+                        </ActionButton>
+                    </Grid2>
+                }
+                {!adjustmentActive &&
                 <Grid2>
                     <ActionButton
                         disabled={!didSelectSegments || segmentActionExecuting || !canClean}
@@ -144,8 +186,27 @@ const SegmentActions = (
                         )}
                     </ActionButton>
                 </Grid2>
+                }
                 {
-                    mapSegmentationProperties.iterationCount.max > 1 &&
+                    !adjustmentActive && cleaningTemplatesSupported && didSelectSegments &&
+                    <Grid2>
+                        <ActionButton
+                            color="inherit"
+                            size="medium"
+                            variant="extended"
+                            disabled={segmentActionExecuting}
+                            onClick={() => {
+                                setSaveTemplateDialogOpen(true);
+                            }}
+                            title="Save the current selection as a cleaning template"
+                        >
+                            <SaveTemplateIcon style={{marginRight: "0.25rem", marginLeft: "-0.25rem"}}/>
+                            Save as template
+                        </ActionButton>
+                    </Grid2>
+                }
+                {
+                    !adjustmentActive && mapSegmentationProperties.iterationCount.max > 1 &&
                     <Grid2>
                         <ActionButton
                             color="inherit"
@@ -176,7 +237,7 @@ const SegmentActions = (
                     </Grid2>
                 }
                 {
-                    (didSelectSegments && !canClean) &&
+                    (!adjustmentActive && didSelectSegments && !canClean) &&
                     <Grid2>
                         <Typography variant="caption" color="textSecondary">
                             Cannot start segment cleaning while the robot is busy
@@ -192,6 +253,18 @@ const SegmentActions = (
                 coordinatesWarning={false}
                 helperText={"To start a cleanup of the currently selected segments with the currently configured parameters via MQTT or REST, simply use this payload."}
                 payload={integrationHelpDialogPayload}
+            />
+            <SaveCleaningTemplateDialog
+                open={saveTemplateDialogOpen}
+                onClose={() => {
+                    setSaveTemplateDialogOpen(false);
+                }}
+                actionType="segment_cleanup"
+                actionParams={{
+                    segment_ids: segments,
+                    iterations: iterationCount,
+                    custom_order: mapSegmentationProperties.customOrderSupport
+                }}
             />
         </>
     );

@@ -2,11 +2,14 @@ import {Route} from "react-router";
 import {Navigate, Routes} from "react-router-dom";
 import MapManagement from "./MapManagement";
 import EditMapPage from "../map/EditMapPage";
+import CircularProgress from "@mui/material/CircularProgress";
 import {useCapabilitiesSupported} from "../CapabilitiesProvider";
-import {Capability, useDuststreamingConfigurationQuery} from "../api";
+import {Capability, useDuststreamingConfigurationQuery, useQuirksQuery} from "../api";
 import React from "react";
 import RobotCoverageMapPage from "../map/RobotCoverageMapPage";
 import SpectatorMapPage from "../map/SpectatorMapPage";
+
+const PixelEditorPage = React.lazy(() => import("../map/PixelEditorPage"));
 
 const OptionsRouter = (): React.ReactElement => {
     const [
@@ -16,6 +19,8 @@ const OptionsRouter = (): React.ReactElement => {
         mapSegmentRenameCapabilitySupported,
 
         mapAnnotationsCapabilitySupported,
+        mapStainMarkerCapabilitySupported,
+        mapPixelEditCapabilitySupported,
 
         duststreamingSupported,
     ] = useCapabilitiesSupported(
@@ -25,6 +30,8 @@ const OptionsRouter = (): React.ReactElement => {
         Capability.MapSegmentRename,
 
         Capability.MapAnnotations,
+        Capability.MapStainMarker,
+        Capability.MapPixelEdit,
 
         Capability.Duststreaming
     );
@@ -33,6 +40,10 @@ const OptionsRouter = (): React.ReactElement => {
         enabled: duststreamingSupported
     });
     const duststreamingPossible = duststreamingSupported && duststreamingConfiguration?.enabled !== false;
+
+    const {data: experimentalQuirks} = useQuirksQuery(Capability.ExperimentalSettings);
+    const stainMarkerSimulationEnabled = experimentalQuirks
+        ?.find(q => q.id === "stain-marker-simulation")?.value === "on";
 
     return (
         <Routes>
@@ -67,6 +78,29 @@ const OptionsRouter = (): React.ReactElement => {
                     element={
                         <EditMapPage
                             mode={"annotations"}
+                        />
+                    }
+                />
+            }
+            {
+                mapPixelEditCapabilitySupported &&
+                <Route
+                    path={"pixel_edit"}
+                    element={
+                        <React.Suspense fallback={<CircularProgress aria-label="Karteneditor wird geladen"/>}>
+                            <PixelEditorPage/>
+                        </React.Suspense>
+                    }
+                />
+            }
+
+            {
+                mapStainMarkerCapabilitySupported && stainMarkerSimulationEnabled &&
+                <Route
+                    path={"stain_markers"}
+                    element={
+                        <EditMapPage
+                            mode={"stain_markers"}
                         />
                     }
                 />

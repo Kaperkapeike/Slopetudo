@@ -25,6 +25,7 @@ import {
     fetchManualControlProperties,
     fetchManualControlState,
     fetchMap,
+    fetchHiddenSegments,
     fetchMapSegmentationProperties,
     fetchMQTTConfiguration,
     fetchMQTTProperties,
@@ -35,6 +36,8 @@ import {
     fetchPresetSelections,
     fetchRobotInformation,
     fetchSegments,
+    fetchMapSegmentTypeProperties,
+    fetchRoomCleaningSettings,
     fetchSpeakerVolumeState,
     fetchStateAttributes,
     fetchSystemHostInfo,
@@ -51,6 +54,7 @@ import {
     fetchVoicePackManagementState,
     fetchWifiStatus,
     fetchZoneProperties,
+    sendAddZoneCommand,
     sendAutoEmptyDockManualTriggerCommand,
     sendBasicControlCommand,
     sendCarpetModeEnable,
@@ -60,17 +64,22 @@ import {
     sendConsumableReset,
     sendDoNotDisturbConfiguration,
     sendGoToCommand,
+    sendHideSegmentsCommand,
     sendHTTPBasicAuthConfiguration,
     sendJoinSegmentsCommand,
     sendKeyLockEnable,
     sendLocateCommand,
     sendManualControlInteraction,
+    sendShowAllSegmentsCommand,
+    sendShowSegmentsCommand,
     sendMapReset,
     sendMQTTConfiguration,
     sendNTPClientConfiguration,
     sendObstacleAvoidanceControlState,
     sendPersistentMapEnabled,
     sendRenameSegmentCommand,
+    sendSetSegmentTypeCommand,
+    sendRoomCleaningSettingsUpdate,
     sendSpeakerTestCommand,
     sendSpeakerVolume,
     sendSplitSegmentCommand,
@@ -154,6 +163,16 @@ import {
     fetchAutoEmptyDockAutoEmptyDurationControlProperties,
     fetchMapAnnotationsProperties,
     sendMapAnnotationsUpdate,
+    fetchMapFurnitureProperties,
+    sendMapFurnitureUpdate,
+    fetchMapCarpetProperties,
+    sendMapCarpetUpdate,
+    fetchMapStructureEditProperties,
+    sendMapStructureEditWallsUpdate,
+    sendMapStructureEditDoorsUpdate,
+    fetchMapSnapshots,
+    createMapSnapshot,
+    restoreMapSnapshot,
 } from "./client";
 import {
     PresetSelectionState,
@@ -166,6 +185,7 @@ import {
     AutoEmptyDockAutoEmptyDuration,
     AutoEmptyDockAutoEmptyInterval,
     Capability,
+    FirmwareSettingsCapability,
     DuststreamingConfiguration,
     CarpetSensorMode,
     CleanRoute,
@@ -180,6 +200,9 @@ import {
     MapSegmentEditSplitRequestParameters,
     MapSegmentMaterialControlRequestParameters,
     MapSegmentRenameRequestParameters,
+    MapSegmentTypeProperties,
+    MapSegmentTypeRequestParameters,
+    RoomCleaningSettingsUpdate,
     MopDockMopDryingDuration,
     MopDockMopWashTemperature,
     MQTTConfiguration,
@@ -194,6 +217,11 @@ import {
     ValetudoEventInteractionContext,
     ValetudoInformation,
     ValetudoMapAnnotation,
+    ValetudoMapCarpet,
+    ValetudoMapFurniture,
+    ValetudoMapSnapshot,
+    DetectedWall,
+    DetectedDoor,
     VoicePackManagementCommand,
     WifiConfiguration,
     ZoneActionRequestParameters,
@@ -210,6 +238,9 @@ enum QueryKey {
     ZoneProperties = "zone_properties",
     Segments = "segments",
     MapSegmentationProperties = "map_segmentation_properties",
+    HiddenSegments = "hidden_segments",
+    MapSegmentTypeProperties = "map_segment_type_properties",
+    RoomCleaningSettings = "room_cleaning_settings",
     PersistentMap = "persistent_map",
     RobotInformation = "robot_information",
     ValetudoInformation = "valetudo_information",
@@ -277,6 +308,12 @@ enum QueryKey {
     AutoEmptyDockAutoEmptyDurationControl = "auto_empty_dock_auto_empty_duration_control",
     AutoEmptyDockAutoEmptyDurationControlProperties = "auto_empty_dock_auto_empty_duration_control_properties",
     MapAnnotationsProperties = "map_annotations_properties",
+    MapFurnitureProperties = "map_furniture_properties",
+    MapCarpetProperties = "map_carpet_properties",
+    MapStructureEditProperties = "map_structure_edit_properties",
+    MapSnapshots = "map_snapshots",
+    MapStainMarkerState = "map_stain_marker_state",
+    CleaningTemplatesState = "cleaning_templates_state",
 }
 
 const useOnCommandError = (capability: Capability | string): ((error: unknown) => void) => {
@@ -531,6 +568,16 @@ export const useCleanZonesMutation = (
     });
 };
 
+export const useAddZoneMutation = (
+    options?: UseMutationOptions<void, unknown, ZoneActionRequestParameters>
+) => {
+    return useMutation({
+        mutationFn: sendAddZoneCommand,
+        ...options,
+        onError: useOnCommandError(Capability.ZoneCleaning),
+    });
+};
+
 export const useSegmentsQuery = () => {
     return useQuery({
         queryKey: [QueryKey.Segments],
@@ -547,6 +594,124 @@ export const useMapSegmentationPropertiesQuery = (enabled?: boolean) => {
 
         staleTime: Infinity,
         enabled: enabled ?? true
+    });
+};
+
+/**
+ * currently hidden segment IDs
+ *
+ * @param {boolean} [enabled] - Whether the query should run
+ */
+export const useHiddenSegmentsQuery = (enabled?: boolean) => {
+    return useQuery({
+        queryKey: [QueryKey.HiddenSegments],
+        queryFn: fetchHiddenSegments,
+        enabled: enabled ?? true
+    });
+};
+
+/**
+ * hide rooms/segments
+ *
+ * @param {UseMutationOptions<void, unknown, Array<string>>} [options] - Mutation options
+ */
+export const useHideSegmentsMutation = (
+    options?: UseMutationOptions<void, unknown, Array<string>>
+) => {
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: (segmentIds: Array<string>) => {
+            return sendHideSegmentsCommand(segmentIds);
+        },
+        ...options,
+
+        onError: useOnCommandError(Capability.MapSegmentation),
+        onSuccess: async (data, ...args) => {
+            await queryClient.invalidateQueries({queryKey: [QueryKey.HiddenSegments]});
+            await options?.onSuccess?.(data, ...args);
+        },
+    });
+};
+
+/**
+ * show previously hidden rooms/segments
+ *
+ * @param {UseMutationOptions<void, unknown, Array<string>>} [options] - Mutation options
+ */
+export const useShowSegmentsMutation = (
+    options?: UseMutationOptions<void, unknown, Array<string>>
+) => {
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: (segmentIds: Array<string>) => {
+            return sendShowSegmentsCommand(segmentIds);
+        },
+        ...options,
+
+        onError: useOnCommandError(Capability.MapSegmentation),
+        onSuccess: async (data, ...args) => {
+            await queryClient.invalidateQueries({queryKey: [QueryKey.HiddenSegments]});
+            await options?.onSuccess?.(data, ...args);
+        },
+    });
+};
+
+/**
+ * show all segments
+ *
+ * @param {UseMutationOptions<void, unknown, void>} [options] - Mutation options
+ */
+export const useShowAllSegmentsMutation = (
+    options?: UseMutationOptions<void, unknown, void>
+) => {
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: () => {
+            return sendShowAllSegmentsCommand();
+        },
+        ...options,
+
+        onError: useOnCommandError(Capability.MapSegmentation),
+        onSuccess: async (data, ...args) => {
+            await queryClient.invalidateQueries({queryKey: [QueryKey.HiddenSegments]});
+            await options?.onSuccess?.(data, ...args);
+        },
+    });
+};
+
+export const useMapSegmentTypePropertiesQuery = (enabled?: boolean) => {
+    return useQuery({
+        queryKey: [QueryKey.MapSegmentTypeProperties],
+        queryFn: fetchMapSegmentTypeProperties,
+
+        staleTime: Infinity,
+        enabled: enabled ?? true
+    });
+};
+
+export const useRoomCleaningSettingsQuery = (segmentId: string | undefined, enabled: boolean) => {
+    return useQuery({
+        queryKey: [QueryKey.RoomCleaningSettings, segmentId],
+        queryFn: () => fetchRoomCleaningSettings(segmentId),
+        enabled: enabled,
+        refetchInterval: query => {
+            if (query.state.data?.pending) {
+                return 3000;
+            }
+            return query.state.data?.unconfirmed ? 10000 : false;
+        }
+    });
+};
+
+export const useRoomCleaningSettingsMutation = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: (update: RoomCleaningSettingsUpdate) => sendRoomCleaningSettingsUpdate(update),
+        onError: useOnCommandError(Capability.MapSegmentType),
+        onSuccess: () => queryClient.invalidateQueries({queryKey: [QueryKey.RoomCleaningSettings]})
     });
 };
 
@@ -629,6 +794,29 @@ export const useRenameSegmentMutation = (
             queryClient.setQueryData<RobotAttribute[]>([QueryKey.Attributes], data, {
                 updatedAt: Date.now(),
             });
+            await options?.onSuccess?.(data, ...args);
+        },
+    });
+};
+
+export const useSetSegmentTypeMutation = (
+    options?: UseMutationOptions<void, unknown, MapSegmentTypeRequestParameters>
+) => {
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: (parameters: MapSegmentTypeRequestParameters) => {
+            return sendSetSegmentTypeCommand(parameters);
+        },
+        ...options,
+
+        onError: useOnCommandError(Capability.MapSegmentType),
+        onSuccess: async (data, ...args) => {
+            // The robot polls the map after a successful edit; refetch segments once it had time to do so
+            setTimeout(() => {
+                queryClient.invalidateQueries({queryKey: [QueryKey.Segments]});
+                queryClient.invalidateQueries({queryKey: [QueryKey.Map]});
+            }, 5000);
             await options?.onSuccess?.(data, ...args);
         },
     });
@@ -1156,12 +1344,13 @@ export const useCarpetModeStateMutation = () => {
     });
 };
 
-export const useObstacleAvoidanceControlQuery = () => {
+export const useObstacleAvoidanceControlQuery = (enabled = true) => {
     return useQuery( {
         queryKey: [QueryKey.ObstacleAvoidance],
         queryFn: fetchObstacleAvoidanceControlState,
 
-        staleTime: Infinity
+        staleTime: Infinity,
+        enabled: enabled
     });
 };
 
@@ -1175,12 +1364,13 @@ export const useObstacleAvoidanceControlMutation = () => {
     });
 };
 
-export const usePetObstacleAvoidanceControlQuery = () => {
+export const usePetObstacleAvoidanceControlQuery = (enabled = true) => {
     return useQuery( {
         queryKey: [QueryKey.PetObstacleAvoidance],
         queryFn: fetchPetObstacleAvoidanceControlState,
 
-        staleTime: Infinity
+        staleTime: Infinity,
+        enabled: enabled
     });
 };
 
@@ -1194,12 +1384,13 @@ export const usePetObstacleAvoidanceControlMutation = () => {
     });
 };
 
-export const useCollisionAvoidantNavigationControlQuery = () => {
+export const useCollisionAvoidantNavigationControlQuery = (enabled = true) => {
     return useQuery( {
         queryKey: [QueryKey.CollisionAvoidantNavigation],
         queryFn: fetchCollisionAvoidantNavigationControlState,
 
-        staleTime: Infinity
+        staleTime: Infinity,
+        enabled: enabled
     });
 };
 
@@ -1456,23 +1647,28 @@ export const useTotalStatisticsPropertiesQuery = () => {
     });
 };
 
-export const useQuirksQuery = () => {
+export const useQuirksQuery = (capability: FirmwareSettingsCapability = Capability.Quirks, enabled = true) => {
     return useQuery({
-        queryKey: [QueryKey.Quirks],
-        queryFn: fetchQuirks
+        queryKey: [QueryKey.Quirks, capability],
+        queryFn: () => fetchQuirks(capability),
+        enabled: enabled
     });
 };
 
-export const useSetQuirkValueMutation = () => {
-    const {
-        refetch: refetchQuirksState,
-    } = useQuirksQuery();
+export const useSetQuirkValueMutation = (capability: FirmwareSettingsCapability = Capability.Quirks) => {
+    const queryClient = useQueryClient();
 
     return useMutation({
-        mutationFn: sendSetQuirkValueCommand,
-        onError: useOnCommandError(Capability.Quirks),
-        onSuccess: () => {
-            refetchQuirksState().catch(() => {/*intentional*/});
+        mutationFn: (command: Parameters<typeof sendSetQuirkValueCommand>[0]) => sendSetQuirkValueCommand(command, capability),
+        onError: useOnCommandError(capability),
+        onSuccess: async (_result, command) => {
+            const updates = [queryClient.invalidateQueries({queryKey: [QueryKey.Quirks, capability]})];
+
+            if (capability === Capability.ExperimentalSettings && command.id === "show-clean-genius-on-home") {
+                updates.push(queryClient.invalidateQueries({queryKey: [QueryKey.Quirks, Capability.CleaningStrategy]}));
+            }
+
+            await Promise.all(updates);
         }
     });
 };
@@ -1519,12 +1715,13 @@ export const useMopDockDryManualTriggerMutation = () => {
     });
 };
 
-export const useMopExtensionControlQuery = () => {
+export const useMopExtensionControlQuery = (enabled = true) => {
     return useQuery( {
         queryKey: [QueryKey.MopExtensionControl],
         queryFn: fetchMopExtensionControlState,
 
-        staleTime: Infinity
+        staleTime: Infinity,
+        enabled: enabled
     });
 };
 
@@ -1735,12 +1932,13 @@ export const useMopDockMopWashTemperaturePropertiesQuery = () => {
     });
 };
 
-export const useMopTwistControlQuery = () => {
+export const useMopTwistControlQuery = (enabled = true) => {
     return useQuery( {
         queryKey: [QueryKey.MopTwistControl],
         queryFn: fetchMopTwistControlState,
 
-        staleTime: Infinity
+        staleTime: Infinity,
+        enabled: enabled
     });
 };
 
@@ -1754,12 +1952,13 @@ export const useMopTwistControlMutation = () => {
     });
 };
 
-export const useMopExtensionFurnitureLegHandlingControlQuery = () => {
+export const useMopExtensionFurnitureLegHandlingControlQuery = (enabled = true) => {
     return useQuery( {
         queryKey: [QueryKey.MopExtensionFurnitureLegHandlingControl],
         queryFn: fetchMopExtensionFurnitureLegHandlingControlState,
 
-        staleTime: Infinity
+        staleTime: Infinity,
+        enabled: enabled
     });
 };
 
@@ -1811,10 +2010,11 @@ export const useFloorMaterialDirectionAwareNavigationControlMutation = () => {
     });
 };
 
-export const useCleanRouteQuery = () => {
+export const useCleanRouteQuery = (enabled = true) => {
     return useQuery({
         queryKey: [QueryKey.CleanRouteControl],
-        queryFn: fetchCleanRoute
+        queryFn: fetchCleanRoute,
+        enabled: enabled
     });
 };
 
@@ -1916,5 +2116,247 @@ export const useMapAnnotationsMutation = (
             await queryClient.invalidateQueries({ queryKey: [QueryKey.Map] });
             await options?.onSuccess?.(data, ...args);
         },
+    });
+};
+
+// --- Shared map structure mutation factory, additive block ---
+// All map structure editors share the same mutation shape: send the full
+// structure list, refresh state attributes, cache them and invalidate the
+// map (plus optional additional queries). This factory is the single
+// implementation; the per-capability hooks below keep their names.
+export const useMapStructureMutation = <T>(
+    capability: Capability,
+    sendUpdate: (structures: Array<T>) => Promise<unknown>,
+    options?: UseMutationOptions<RobotAttribute[], unknown, Array<T>>,
+    additionalInvalidateKeys: Array<QueryKey> = []
+) => {
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: (structures: Array<T>) => {
+            return sendUpdate(structures).then(fetchStateAttributes);
+        },
+        onError: useOnCommandError(capability),
+        ...options,
+        onSuccess: async (data, ...args) => {
+            queryClient.setQueryData<RobotAttribute[]>([QueryKey.Attributes], data, {
+                updatedAt: Date.now(),
+            });
+            for (const key of additionalInvalidateKeys) {
+                await queryClient.invalidateQueries({ queryKey: [key] });
+            }
+            await queryClient.invalidateQueries({ queryKey: [QueryKey.Map] });
+            await options?.onSuccess?.(data, ...args);
+        },
+    });
+};
+
+export const useMapFurniturePropertiesQuery = (enabled = true) => {
+    return useQuery({
+        queryKey: [QueryKey.MapFurnitureProperties],
+        queryFn: fetchMapFurnitureProperties,
+
+        staleTime: Infinity,
+        enabled: enabled
+    });
+};
+
+export const useMapFurnitureMutation = (
+    options?: UseMutationOptions<RobotAttribute[], unknown, Array<ValetudoMapFurniture>>
+) => {
+    return useMapStructureMutation<ValetudoMapFurniture>(Capability.MapFurniture, sendMapFurnitureUpdate, options);
+};
+
+export const useMapCarpetPropertiesQuery = (enabled = true) => {
+    return useQuery({
+        queryKey: [QueryKey.MapCarpetProperties],
+        queryFn: fetchMapCarpetProperties,
+
+        staleTime: Infinity,
+        enabled: enabled
+    });
+};
+
+export const useMapCarpetMutation = (
+    options?: UseMutationOptions<RobotAttribute[], unknown, Array<ValetudoMapCarpet>>
+) => {
+    return useMapStructureMutation<ValetudoMapCarpet>(Capability.MapCarpet, sendMapCarpetUpdate, options);
+};
+
+export const useMapStructureEditPropertiesQuery = () => {
+    return useQuery({
+        queryKey: [QueryKey.MapStructureEditProperties],
+        queryFn: fetchMapStructureEditProperties,
+
+        staleTime: Infinity
+    });
+};
+
+export const useMapStructureEditWallsMutation = (
+    options?: UseMutationOptions<RobotAttribute[], unknown, Array<DetectedWall>>
+) => {
+    return useMapStructureMutation<DetectedWall>(Capability.MapStructureEdit, sendMapStructureEditWallsUpdate, options);
+};
+
+export const useMapStructureEditDoorsMutation = (
+    options?: UseMutationOptions<RobotAttribute[], unknown, Array<DetectedDoor>>
+) => {
+    return useMapStructureMutation<DetectedDoor>(Capability.MapStructureEdit, sendMapStructureEditDoorsUpdate, options);
+};
+
+export const useMapSnapshotsQuery = () => {
+    return useQuery({
+        queryKey: [QueryKey.MapSnapshots],
+        queryFn: fetchMapSnapshots,
+    });
+};
+
+export const useMapSnapshotCreateMutation = (
+    options?: UseMutationOptions<ValetudoMapSnapshot, unknown, void>
+) => {
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: () => {
+            return createMapSnapshot();
+        },
+        onError: useOnCommandError(Capability.MapSnapshot),
+        ...options,
+        onSuccess: async (data, ...args) => {
+            await queryClient.invalidateQueries({ queryKey: [QueryKey.MapSnapshots] });
+            await options?.onSuccess?.(data, ...args);
+        },
+    });
+};
+
+export const useMapSnapshotRestoreMutation = (
+    options?: UseMutationOptions<void, unknown, string>
+) => {
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: (id: string) => {
+            return restoreMapSnapshot(id);
+        },
+        onError: useOnCommandError(Capability.MapSnapshot),
+        ...options,
+        onSuccess: async (data, ...args) => {
+            await queryClient.invalidateQueries({ queryKey: [QueryKey.Map] });
+            await queryClient.invalidateQueries({ queryKey: [QueryKey.MapSnapshots] });
+            await options?.onSuccess?.(data, ...args);
+        },
+    });
+};
+
+// --- Pixel editor (MapPixelEditCapability), additive block ---
+import {fetchMapPixelEditFrames, sendMapPixelEdits} from "./client";
+import {PixelEditsRequest, PixelFramesResponse} from "./types";
+
+export const PIXEL_EDIT_FRAMES_QUERY_KEY = "map_pixel_edit_frames";
+
+export const useMapPixelEditFramesQuery = () => {
+    return useQuery<PixelFramesResponse>({
+        queryKey: [PIXEL_EDIT_FRAMES_QUERY_KEY],
+        queryFn: fetchMapPixelEditFrames,
+        staleTime: Infinity
+    });
+};
+
+export const useMapPixelEditsMutation = (
+    options?: UseMutationOptions<void, unknown, PixelEditsRequest>
+) => {
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: (edits: PixelEditsRequest) => {
+            return sendMapPixelEdits(edits);
+        },
+        onError: useOnCommandError(Capability.MapPixelEdit),
+        ...options,
+        onSuccess: async (data, ...args) => {
+            await queryClient.invalidateQueries({queryKey: [PIXEL_EDIT_FRAMES_QUERY_KEY]});
+            await options?.onSuccess?.(data, ...args);
+        }
+    });
+};
+
+// --- Stain marker simulation, additive block ---
+import {fetchMapStainMarkerState, sendMapStainMarkerUpdate} from "./client";
+import {ValetudoStainMarker} from "./types";
+
+export const useMapStainMarkerStateQuery = () => {
+    return useQuery({
+        queryKey: [QueryKey.MapStainMarkerState],
+        queryFn: fetchMapStainMarkerState,
+
+        staleTime: Infinity
+    });
+};
+
+export const useMapStainMarkerMutation = (
+    options?: UseMutationOptions<RobotAttribute[], unknown, Array<ValetudoStainMarker>>
+) => {
+    return useMapStructureMutation<ValetudoStainMarker>(
+        Capability.MapStainMarker,
+        sendMapStainMarkerUpdate,
+        options,
+        [QueryKey.MapStainMarkerState]
+    );
+};
+
+// --- Cleaning templates, additive block ---
+import {fetchCleaningTemplatesState, sendCleaningTemplatesAction} from "./client";
+import {CleaningTemplatesAction, CleaningTemplatesState} from "./types";
+
+export const useCleaningTemplatesStateQuery = (enabled = true) => {
+    return useQuery<CleaningTemplatesState>({
+        queryKey: [QueryKey.CleaningTemplatesState],
+        queryFn: fetchCleaningTemplatesState,
+
+        enabled: enabled,
+        staleTime: 10_000
+    });
+};
+
+export const useCleaningTemplatesMutation = (
+    options?: UseMutationOptions<void, unknown, CleaningTemplatesAction>
+) => {
+    const queryClient = useQueryClient();
+    const defaultOnError = useOnCommandError(Capability.CleaningTemplates);
+
+    /*
+     * Keep the caller's callbacks in a ref and hand stable function identities to
+     * useMutation. Passing a fresh options object on every render makes the
+     * MutationObserver call setOptions() while a mutation is pending, which replaces
+     * the running mutation's options mid-flight and can silently break the success
+     * chain (dialog never closes, list never refreshes).
+     */
+    const optionsRef = React.useRef(options);
+    React.useEffect(() => {
+        optionsRef.current = options;
+    }, [options]);
+
+    const stableOnError: NonNullable<UseMutationOptions<void, unknown, CleaningTemplatesAction>["onError"]> = React.useCallback((error, variables, onMutateResult, context) => {
+        const callerOnError = optionsRef.current?.onError;
+
+        if (callerOnError) {
+            callerOnError(error, variables, onMutateResult, context);
+        } else {
+            defaultOnError(error);
+        }
+    }, [defaultOnError]);
+
+    const stableOnSuccess: NonNullable<UseMutationOptions<void, unknown, CleaningTemplatesAction>["onSuccess"]> = React.useCallback(async (data, variables, onMutateResult, context) => {
+        // Fire-and-forget: never block the success chain on the refetch
+        queryClient.invalidateQueries({ queryKey: [QueryKey.CleaningTemplatesState] });
+        await optionsRef.current?.onSuccess?.(data, variables, onMutateResult, context);
+    }, [queryClient]);
+
+    return useMutation({
+        mutationFn: (command: CleaningTemplatesAction) => {
+            return sendCleaningTemplatesAction(command);
+        },
+        onError: stableOnError,
+        onSuccess: stableOnSuccess,
     });
 };

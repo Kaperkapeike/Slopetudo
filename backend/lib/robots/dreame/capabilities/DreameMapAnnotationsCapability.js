@@ -35,6 +35,11 @@ class DreameMapAnnotationsCapability extends MapAnnotationsCapability {
     /**
      *
      * @param {Array<ValetudoMapAnnotation>} mapAnnotations
+     *        metaData is not representable in the Dreame payload and is therefore ignored
+     *
+     *        Line coordinates are rounded to integers: the firmware's map edit handler parses vws/curtain
+     *        elements strictly as integer arrays and silently discards elements
+     *        containing fractional values (live-verified on the L40, FW 4.3.9_1782).
      * @returns {Promise<void>}
      */
     async setMapAnnotations(mapAnnotations) {
@@ -53,10 +58,31 @@ class DreameMapAnnotationsCapability extends MapAnnotationsCapability {
                         const pC = DreameMapParser.CONVERT_TO_DREAME_COORDINATES(annotation.points[1].x, annotation.points[1].y);
 
                         dreamePayload.vws.vwsl.push([
-                            pA.x,
-                            pA.y,
-                            pC.x,
-                            pC.y,
+                            Math.round(pA.x),
+                            Math.round(pA.y),
+                            Math.round(pC.x),
+                            Math.round(pC.y),
+                        ]);
+                    }
+
+                    break;
+                }
+
+                case ValetudoMapAnnotation.TYPE.UNPASSABLE_THRESHOLD: {
+                    if (dreamePayload.vws === undefined) {
+                        dreamePayload.vws = {};
+                    }
+                    dreamePayload.vws.npthrsd = [];
+
+                    for (const annotation of mapAnnotations.filter(e => e.type === type)) {
+                        const pA = DreameMapParser.CONVERT_TO_DREAME_COORDINATES(annotation.points[0].x, annotation.points[0].y);
+                        const pC = DreameMapParser.CONVERT_TO_DREAME_COORDINATES(annotation.points[1].x, annotation.points[1].y);
+
+                        dreamePayload.vws.npthrsd.push([
+                            Math.round(pA.x),
+                            Math.round(pA.y),
+                            Math.round(pC.x),
+                            Math.round(pC.y),
                         ]);
                     }
 
@@ -74,10 +100,10 @@ class DreameMapAnnotationsCapability extends MapAnnotationsCapability {
                         const pC = DreameMapParser.CONVERT_TO_DREAME_COORDINATES(annotation.points[1].x, annotation.points[1].y);
 
                         dreamePayload.curtain.line.push([
-                            pA.x,
-                            pA.y,
-                            pC.x,
-                            pC.y,
+                            Math.round(pA.x),
+                            Math.round(pA.y),
+                            Math.round(pC.x),
+                            Math.round(pC.y),
                         ]);
                     }
                     break;
@@ -124,6 +150,26 @@ class DreameMapAnnotationsCapability extends MapAnnotationsCapability {
 
                     break;
                 }
+            }
+        }
+
+        /*
+            Slopetudo addition (firmware behavior, L40 Ultra FW 4.3.9_1782):
+            The firmware's vws handling is gated on the presence of
+            "vwsl" and replaces all vws lists at once. Whenever any threshold or
+            ramp type is supported, all three lists must therefore always be part
+            of the payload, even when empty. Missing lists would make the
+            firmware silently discard the stored ones. "temp" must never be set.
+         */
+        if (dreamePayload.vws !== undefined) {
+            if (!Array.isArray(dreamePayload.vws.vwsl)) {
+                dreamePayload.vws.vwsl = [];
+            }
+            if (!Array.isArray(dreamePayload.vws.npthrsd)) {
+                dreamePayload.vws.npthrsd = [];
+            }
+            if (!Array.isArray(dreamePayload.vws.ramp)) {
+                dreamePayload.vws.ramp = [];
             }
         }
 

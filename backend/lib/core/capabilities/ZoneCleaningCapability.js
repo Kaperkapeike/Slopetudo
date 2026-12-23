@@ -45,6 +45,7 @@ module.exports = ZoneCleaningCapability;
 /**
  * @typedef {object} ZoneCleaningCapabilityProperties
  *
+ * @property {boolean} [addToActiveCleaning]
  * @property {object} zoneCount
  * @property {number} zoneCount.min
  * @property {number} zoneCount.max

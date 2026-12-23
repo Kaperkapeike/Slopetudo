@@ -8,7 +8,7 @@ class MockMapResetCapability extends MapResetCapability {
      * @returns {Promise<void>}
      */
     async reset() {
-        this.robot.buildMap();
+        await this.robot.buildMap();
     }
 }
 

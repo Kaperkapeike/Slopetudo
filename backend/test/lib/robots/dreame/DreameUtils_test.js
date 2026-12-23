@@ -117,4 +117,12 @@ describe("DreameUtils", () => {
         assert.strictEqual(actual3, 4);
     });
 
+    it("preserves other camera flags when changing the standard obstacle settings", () => {
+        const previousValue = 0x80000000 + 0x800 + 0x200 + 0x80 + 18;
+        const settings = DreameUtils.DESERIALIZE_AI_SETTINGS(previousValue);
+        settings.obstacleDetection = false;
+
+        assert.strictEqual(DreameUtils.SERIALIZE_AI_SETTINGS(settings, previousValue), previousValue - 2);
+    });
+
 });

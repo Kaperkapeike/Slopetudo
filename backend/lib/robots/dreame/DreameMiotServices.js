@@ -642,6 +642,9 @@ module.exports = {
                 AUTOMATIC_LIDAR_TOWER_RETRACTION: {
                     PIID: 3
                 },
+                CLEAN_GENIUS_ORDER: {
+                    PIID: 5
+                },
                 HIGH_RES_MOP_DOCK_HEATER: {
                     PIID: 8
                 },

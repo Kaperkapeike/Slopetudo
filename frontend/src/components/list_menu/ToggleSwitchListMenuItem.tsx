@@ -28,6 +28,7 @@ export const ToggleSwitchListMenuItem: React.FunctionComponent<{
             <Switch
                 disabled={disabled}
                 checked={value ?? false}
+                slotProps={{input: {"aria-label": primaryLabel}}}
                 onChange={(e) => {
                     setValue(e.target.checked);
                 }}

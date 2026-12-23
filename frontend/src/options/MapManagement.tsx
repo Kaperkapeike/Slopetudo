@@ -5,6 +5,7 @@ import {
     useMapResetMutation,
     usePersistentMapMutation,
     usePersistentMapQuery,
+    useQuirksQuery,
     useRobotMapQuery,
     useStartMappingPassMutation,
     useValetudoInformationQuery
@@ -17,7 +18,9 @@ import {
     Crop as CleanupCoverageIcon,
     Download as ValetudoMapDownloadIcon,
     EditNote as MapAnnotationsIcon,
+    Weekend as FurnitureIcon,
     Videocam as SpectatorIcon,
+    GridView as PixelEditIcon,
 } from "@mui/icons-material";
 import React from "react";
 import ConfirmationDialog from "../components/ConfirmationDialog";
@@ -30,6 +33,7 @@ import {MapManagementHelp} from "./res/MapManagementHelp";
 import PaperContainer from "../components/PaperContainer";
 import {MapUtilitiesHelp} from "./res/MapUtilitiesHelp";
 import {VirtualRestrictionsIcon} from "../components/CustomIcons";
+import SnapshotActions from "./SnapshotActions";
 
 
 export const MappingPassButtonItem = (): React.ReactElement => {
@@ -171,6 +175,9 @@ const MapManagement = (): React.ReactElement => {
 
         combinedVirtualRestrictionsCapabilitySupported,
         mapAnnotationsCapabilitySupported,
+        mapStainMarkerCapabilitySupported,
+        mapPixelEditCapabilitySupported,
+        mapSnapshotCapabilitySupported,
 
         duststreamingCapabilitySupported
     ] = useCapabilitiesSupported(
@@ -183,6 +190,9 @@ const MapManagement = (): React.ReactElement => {
 
         Capability.CombinedVirtualRestrictions,
         Capability.MapAnnotations,
+        Capability.MapStainMarker,
+        Capability.MapPixelEdit,
+        Capability.MapSnapshot,
 
         Capability.Duststreaming
     );
@@ -191,6 +201,10 @@ const MapManagement = (): React.ReactElement => {
         enabled: duststreamingCapabilitySupported
     });
     const duststreamingEnabled = duststreamingConfiguration?.enabled === true;
+
+    const {data: experimentalQuirks} = useQuirksQuery(Capability.ExperimentalSettings);
+    const stainMarkerSimulationEnabled = experimentalQuirks
+        ?.find(q => q.id === "stain-marker-simulation")?.value === "on";
 
     const robotManagedListItems = React.useMemo(() => {
         const items = [];
@@ -263,6 +277,37 @@ const MapManagement = (): React.ReactElement => {
             );
         }
 
+        if (mapPixelEditCapabilitySupported) {
+            items.push(
+                <LinkListMenuItem
+                    key="pixelEditManagement"
+                    url="/options/map_management/pixel_edit"
+                    primaryLabel="Karte bearbeiten"
+                    secondaryLabel="Kartenflächen manuell korrigieren"
+                    icon={<PixelEditIcon/>}
+                />
+            );
+        }
+
+        if (mapSnapshotCapabilitySupported) {
+            items.push(<SpacerListMenuItem key={"spacer_snapshots"}/>);
+            items.push(
+                <SnapshotActions key="snapshotActions"/>
+            );
+        }
+
+        if (mapStainMarkerCapabilitySupported && stainMarkerSimulationEnabled) {
+            items.push(
+                <LinkListMenuItem
+                    key="stainMarkerSimulation"
+                    url="/options/map_management/stain_markers"
+                    primaryLabel="Stain Marker Simulation"
+                    secondaryLabel="Place simulated stain/particle markers on the map (experimental, display only)"
+                    icon={<FurnitureIcon/>}
+                />
+            );
+        }
+
         return items;
     }, [
         persistentMapControlCapabilitySupported,
@@ -271,6 +316,10 @@ const MapManagement = (): React.ReactElement => {
 
         combinedVirtualRestrictionsCapabilitySupported,
         mapAnnotationsCapabilitySupported,
+        mapStainMarkerCapabilitySupported,
+        stainMarkerSimulationEnabled,
+        mapPixelEditCapabilitySupported,
+        mapSnapshotCapabilitySupported,
         mapSegmentEditCapabilitySupported,
         mapSegmentRenameCapabilitySupported
     ]);

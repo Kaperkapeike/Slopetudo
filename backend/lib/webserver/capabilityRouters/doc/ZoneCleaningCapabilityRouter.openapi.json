@@ -14,7 +14,8 @@
                 "action": {
                   "type": "string",
                   "enum": [
-                    "clean"
+                    "clean",
+                    "add_to_active_cleaning"
                   ]
                 },
                 "zones": {
@@ -92,6 +93,9 @@
                   "iterationCount"
                 ],
                 "properties": {
+                  "addToActiveCleaning": {
+                    "type": "boolean"
+                  },
                   "zoneCount": {
                     "type": "object",
                     "additionalProperties": false,

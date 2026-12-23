@@ -11,18 +11,25 @@ import {
     Typography
 } from "@mui/material";
 import {
+    Capability,
+    FirmwareSettingsCapability,
     Quirk,
     useQuirksQuery,
     useSetQuirkValueMutation
 } from "../../api";
 
 import {QuirksHelp} from "./res/QuirksHelp";
-import {Star as QuirksIcon} from "@mui/icons-material";
+import {Science as ExperimentalSettingsIcon, Star as QuirksIcon} from "@mui/icons-material";
 import PaperContainer from "../../components/PaperContainer";
 import DetailPageHeaderRow from "../../components/DetailPageHeaderRow";
 
-const QuirkControl: FunctionComponent<{ quirk: Quirk, style?: React.CSSProperties }> = (props) => {
-    const {mutate: setQuirkValue, isPending: quirkValueSetting} = useSetQuirkValueMutation();
+const QuirkControl: FunctionComponent<{
+    quirk: Quirk,
+    capability: FirmwareSettingsCapability,
+    style?: React.CSSProperties
+}> = (props) => {
+    const {mutate: setQuirkValue, isPending: quirkValueSetting} = useSetQuirkValueMutation(props.capability);
+    const unavailable = !props.quirk.options.includes(props.quirk.value);
     const handleChange = React.useCallback(
         (event: SelectChangeEvent<string>) => {
             setQuirkValue({
@@ -64,11 +71,13 @@ const QuirkControl: FunctionComponent<{ quirk: Quirk, style?: React.CSSPropertie
                     <Divider sx={{mt: 1}} style={{marginBottom: "1rem"}}/>
                     <Select
                         id={props.quirk.id + "-select"}
-                        value={props.quirk.value}
+                        value={unavailable ? "" : props.quirk.value}
                         onChange={handleChange}
-                        disabled={quirkValueSetting}
-
+                        disabled={quirkValueSetting || unavailable}
+                        displayEmpty
+                        inputProps={{"aria-label": props.quirk.title}}
                     >
+                        {unavailable && <MenuItem value="" disabled>Unavailable on this firmware</MenuItem>}
                         {
                             props.quirk.options.map((o, i) => {
                                 return (
@@ -95,20 +104,21 @@ const QuirkControl: FunctionComponent<{ quirk: Quirk, style?: React.CSSPropertie
     );
 };
 
-const Quirks: FunctionComponent = () => {
+const Quirks: FunctionComponent<{capability?: FirmwareSettingsCapability}> = ({capability = Capability.Quirks}) => {
+    const experimental = capability === Capability.ExperimentalSettings;
     const {
         data: quirks,
         isError: quirksLoadingError,
         isPending: quirksPending,
         isFetching: quirksFetching,
         refetch: refetchQuirks
-    } = useQuirksQuery();
+    } = useQuirksQuery(capability);
 
     const quirksContent = React.useMemo(() => {
         if (quirksLoadingError) {
             return (
                 <Typography color="error" style={{textAlign: "center"}}>
-                    Error loading quirks.
+                    {experimental ? "Error loading experimental settings." : "Error loading quirks."}
                 </Typography>
             );
         }
@@ -116,7 +126,7 @@ const Quirks: FunctionComponent = () => {
         if (!quirksPending && (!quirks || (Array.isArray(quirks) && quirks.length === 0))) {
             return (
                 <Typography style={{textAlign: "center"}}>
-                    No quirks. You might want to reload
+                    {experimental ? "No experimental settings available." : "No quirks. You might want to reload"}
                 </Typography>
             );
         }
@@ -126,16 +136,17 @@ const Quirks: FunctionComponent = () => {
         }
 
 
-        quirks.sort((qA, qB) => {
+        const sortedQuirks = [...quirks].sort((qA, qB) => {
             return qA.title.localeCompare(qB.title);
         });
 
         return (
             <>
                 {
-                    quirks.map((quirk, i) => {
+                    sortedQuirks.map((quirk, i) => {
                         return <QuirkControl
                             quirk={quirk}
+                            capability={capability}
                             key={quirk.id}
                             style={i === quirks.length -1 ? {} : {paddingBottom: "1rem"}}
                         />;
@@ -145,7 +156,7 @@ const Quirks: FunctionComponent = () => {
         );
 
 
-    }, [quirksLoadingError, quirksPending, quirks]);
+    }, [capability, experimental, quirksLoadingError, quirksPending, quirks]);
 
 
     return (
@@ -153,9 +164,11 @@ const Quirks: FunctionComponent = () => {
             <Grid2 container direction="row">
                 <Box style={{width: "100%"}}>
                     <DetailPageHeaderRow
-                        title="Quirks"
-                        icon={<QuirksIcon/>}
-                        helpText={QuirksHelp}
+                        title={experimental ? "Experimental" : "Quirks"}
+                        icon={experimental ? <ExperimentalSettingsIcon/> : <QuirksIcon/>}
+                        helpText={experimental ?
+                            "These settings depend on the Dreame firmware. Test the obstacle retry option separately from CleanGenius." :
+                            QuirksHelp}
                         onRefreshClick={() => {
                             refetchQuirks().catch(() => {
                                 /* intentional */

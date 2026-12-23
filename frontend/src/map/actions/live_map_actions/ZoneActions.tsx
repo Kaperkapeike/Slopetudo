@@ -1,25 +1,34 @@
 import {
     Capability,
     useCleanZonesMutation,
+    useAddZoneMutation,
     useRobotStatusQuery,
     useZonePropertiesQuery,
 } from "../../../api";
+import {useCapabilitiesSupported} from "../../../CapabilitiesProvider";
 import React from "react";
+import {useSnackbar} from "notistack";
 import {Box, Button, CircularProgress, Container, Grid2, Typography} from "@mui/material";
 import { useLongPress } from "use-long-press";
 import {ActionButton} from "../../Styled";
 import ZoneClientStructure from "../../structures/client_structures/ZoneClientStructure";
 import IntegrationHelpDialog from "../../../components/IntegrationHelpDialog";
+import SaveCleaningTemplateDialog from "../../../components/SaveCleaningTemplateDialog";
 import {PointCoordinates} from "../../utils/types";
 import {IterationsIcon} from "../../../assets/icon_components/IterationsIcon";
 import {
     Clear as ClearIcon,
     PlayArrow as GoIcon,
-    Add as AddIcon
+    Add as AddIcon,
+    SaveAs as SaveTemplateIcon,
+    Check as ApplyIcon
 } from "@mui/icons-material";
 
 interface ZoneActionsProperties {
     zones: ZoneClientStructure[];
+    adjustmentActive?: boolean;
+    onApplyAdjustment?: () => void;
+    onCancelAdjustment?: () => void;
 
     convertPixelCoordinatesToCMSpace(coordinates: PointCoordinates) : PointCoordinates
 
@@ -31,10 +40,13 @@ interface ZoneActionsProperties {
 const ZoneActions = (
     props: ZoneActionsProperties
 ): React.ReactElement => {
-    const { zones, convertPixelCoordinatesToCMSpace, onClear, onAdd } = props;
+    const { zones, convertPixelCoordinatesToCMSpace, onClear, onAdd, adjustmentActive = false, onApplyAdjustment, onCancelAdjustment } = props;
+    const {enqueueSnackbar} = useSnackbar();
     const [iterationCount, setIterationCount] = React.useState(1);
     const [integrationHelpDialogOpen, setIntegrationHelpDialogOpen] = React.useState(false);
     const [integrationHelpDialogPayload, setIntegrationHelpDialogPayload] = React.useState("");
+    const [saveTemplateDialogOpen, setSaveTemplateDialogOpen] = React.useState(false);
+    const [cleaningTemplatesSupported] = useCapabilitiesSupported(Capability.CleaningTemplates);
 
     const { data: status } = useRobotStatusQuery((state) => {
         return state.value;
@@ -45,6 +57,12 @@ const ZoneActions = (
     } = useCleanZonesMutation({
         onSuccess: onClear,
     });
+    const {mutate: addZone, isPending: addZoneIsExecuting} = useAddZoneMutation({
+        onSuccess: () => {
+            onClear();
+            enqueueSnackbar("Zone added to the current cleaning", {variant: "success"});
+        },
+    });
     const {
         data: zoneProperties,
         isPending: zonePropertiesPending,
@@ -54,6 +72,9 @@ const ZoneActions = (
 
     const canClean = status === "idle" || status === "docked" || status === "paused" || status === "returning" || status === "error";
     const didSelectZones = zones.length > 0;
+    const canAddZone = status === "cleaning" && zoneProperties?.addToActiveCleaning === true;
+    const isExecuting = cleanTemporaryZonesIsExecuting || addZoneIsExecuting;
+    const zoneLimit = canAddZone ? 1 : zoneProperties?.zoneCount.max ?? 1;
 
     const zonesForAPI = React.useMemo(() => {
         return zones.map((zone) => {
@@ -81,6 +102,10 @@ const ZoneActions = (
     }, [zones, convertPixelCoordinatesToCMSpace]);
 
     const handleClick = React.useCallback(() => {
+        if (canAddZone && zones.length === 1) {
+            addZone({zones: zonesForAPI});
+            return;
+        }
         if (!didSelectZones || !canClean) {
             return;
         }
@@ -89,17 +114,17 @@ const ZoneActions = (
             zones: zonesForAPI,
             iterations: iterationCount
         });
-    }, [canClean, didSelectZones, zonesForAPI, iterationCount, cleanTemporaryZones]);
+    }, [canAddZone, zones.length, addZone, canClean, didSelectZones, zonesForAPI, iterationCount, cleanTemporaryZones]);
 
     const handleLongClick = React.useCallback(() => {
         setIntegrationHelpDialogPayload(JSON.stringify({
-            action: "clean",
+            action: canAddZone ? "add_to_active_cleaning" : "clean",
             zones: zonesForAPI,
-            iterations: iterationCount
+            ...(canAddZone ? {} : {iterations: iterationCount})
         }, null, 2));
 
         setIntegrationHelpDialogOpen(true);
-    }, [zonesForAPI, iterationCount]);
+    }, [zonesForAPI, iterationCount, canAddZone]);
 
     const setupClickHandlers = useLongPress(
         handleLongClick,
@@ -157,17 +182,50 @@ const ZoneActions = (
     return (
         <>
             <Grid2 container spacing={1} direction="row-reverse" flexWrap="wrap-reverse">
+                {adjustmentActive &&
+                    <Grid2>
+                        <Button
+                            variant="contained"
+                            color="primary"
+                            size="medium"
+                            disabled={!didSelectZones}
+                            onClick={() => {
+                                onApplyAdjustment?.();
+                            }}
+                            startIcon={<ApplyIcon/>}
+                            sx={{pointerEvents: "auto"}}
+                        >
+                            Apply selection
+                        </Button>
+                    </Grid2>
+                }
+                {adjustmentActive &&
+                    <Grid2>
+                        <ActionButton
+                            color="inherit"
+                            size="medium"
+                            variant="extended"
+                            onClick={() => {
+                                onCancelAdjustment?.();
+                            }}
+                        >
+                            <ClearIcon style={{marginRight: "0.25rem", marginLeft: "-0.25rem"}}/>
+                            Cancel
+                        </ActionButton>
+                    </Grid2>
+                }
+                {!adjustmentActive &&
                 <Grid2>
                     <ActionButton
-                        disabled={!didSelectZones || cleanTemporaryZonesIsExecuting || !canClean}
+                        disabled={isExecuting || (canAddZone ? zones.length !== 1 : !didSelectZones || !canClean)}
                         color="inherit"
                         size="medium"
                         variant="extended"
                         {...setupClickHandlers()}
                     >
                         <GoIcon style={{marginRight: "0.25rem", marginLeft: "-0.25rem"}}/>
-                        Clean {zones.length} zones
-                        {cleanTemporaryZonesIsExecuting && (
+                        {canAddZone ? "Add zone" : `Clean ${zones.length} zones`}
+                        {isExecuting && (
                             <CircularProgress
                                 color="inherit"
                                 size={18}
@@ -176,8 +234,27 @@ const ZoneActions = (
                         )}
                     </ActionButton>
                 </Grid2>
+                }
                 {
-                    zoneProperties.iterationCount.max > 1 &&
+                    !adjustmentActive && cleaningTemplatesSupported && didSelectZones && !canAddZone &&
+                    <Grid2>
+                        <ActionButton
+                            color="inherit"
+                            size="medium"
+                            variant="extended"
+                            disabled={isExecuting}
+                            onClick={() => {
+                                setSaveTemplateDialogOpen(true);
+                            }}
+                            title="Save the drawn zones as a cleaning template"
+                        >
+                            <SaveTemplateIcon style={{marginRight: "0.25rem", marginLeft: "-0.25rem"}}/>
+                            Save as template
+                        </ActionButton>
+                    </Grid2>
+                }
+                {
+                    !adjustmentActive && !canAddZone && zoneProperties.iterationCount.max > 1 &&
                     <Grid2>
                         <ActionButton
                             color="inherit"
@@ -195,21 +272,21 @@ const ZoneActions = (
                 }
                 <Grid2>
                     <ActionButton
-                        disabled={zones.length === zoneProperties.zoneCount.max || cleanTemporaryZonesIsExecuting}
+                        disabled={zones.length >= zoneLimit || isExecuting}
                         color="inherit"
                         size="medium"
                         variant="extended"
                         onClick={onAdd}
                     >
                         <AddIcon style={{marginRight: "0.25rem", marginLeft: "-0.25rem"}}/>
-                        Add ({zones.length}/{zoneProperties.zoneCount.max})
+                        Add ({zones.length}/{zoneLimit})
                     </ActionButton>
                 </Grid2>
                 {
                     didSelectZones &&
                     <Grid2>
                         <ActionButton
-                            disabled={cleanTemporaryZonesIsExecuting}
+                            disabled={isExecuting}
                             color="inherit"
                             size="medium"
                             variant="extended"
@@ -221,7 +298,7 @@ const ZoneActions = (
                     </Grid2>
                 }
                 {
-                    (didSelectZones && !canClean) &&
+                    (!adjustmentActive && didSelectZones && !canClean && !canAddZone) &&
                     <Grid2>
                         <Typography variant="caption" color="textSecondary">
                             Cannot start zone cleaning while the robot is busy
@@ -229,6 +306,11 @@ const ZoneActions = (
                     </Grid2>
                 }
             </Grid2>
+            {!adjustmentActive && canAddZone && zones.length > 1 && (
+                <Typography variant="caption" color="textSecondary">
+                    Clear the selection and select one zone to add.
+                </Typography>
+            )}
             <IntegrationHelpDialog
                 dialogOpen={integrationHelpDialogOpen}
                 setDialogOpen={(open: boolean) => {
@@ -237,6 +319,17 @@ const ZoneActions = (
                 coordinatesWarning={true}
                 helperText={"To start a cleanup of the currently drawn zones with the currently configured parameters via MQTT or REST, simply use this payload."}
                 payload={integrationHelpDialogPayload}
+            />
+            <SaveCleaningTemplateDialog
+                open={saveTemplateDialogOpen}
+                onClose={() => {
+                    setSaveTemplateDialogOpen(false);
+                }}
+                actionType="zone_cleanup"
+                actionParams={{
+                    zones: zonesForAPI,
+                    iterations: iterationCount
+                }}
             />
         </>
     );

@@ -47,6 +47,7 @@ export const SelectListMenuItem: React.FunctionComponent<{
             <Select
                 disabled={disabled}
                 value={currentValue.value}
+                inputProps={{"aria-label": primaryLabel}}
                 onChange={(e) => {
                     const selectedOption = options.find(option => option.value === e.target.value);
 
